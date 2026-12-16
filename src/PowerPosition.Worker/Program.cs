@@ -13,7 +13,6 @@ Log.Logger = new LoggerConfiguration().WriteTo.Console(outputTemplate: ConsoleTe
 try
 {
     var builder = Host.CreateApplicationBuilder(args);
-    builder.Configuration.AddCommandLine(args, CommandLineSwitches.Mappings);
 
     builder.Services.AddWindowsService(service => service.ServiceName = "PowerPosition");
     // Console is set in code, not only in appsettings.json, so the app is never silent.

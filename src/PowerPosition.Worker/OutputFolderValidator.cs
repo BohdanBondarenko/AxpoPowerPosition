@@ -13,10 +13,6 @@ public sealed class OutputFolderValidator : IValidateOptions<ExtractOptions>
         if (string.IsNullOrWhiteSpace(options.OutputFolder))
             return ValidateOptionsResult.Skip; // reported by the [Required] check
 
-        // "--output --interval 1" takes the next switch as the folder name; do not create that folder.
-        if (options.OutputFolder.StartsWith('-'))
-            return ValidateOptionsResult.Fail($"Output folder '{options.OutputFolder}' starts with '-'. Is the value after --output missing?");
-
         try
         {
             var folder = Directory.CreateDirectory(options.OutputFolder).FullName;

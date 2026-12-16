@@ -67,33 +67,22 @@ public sealed class HostConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void Command_line_switches_override_the_config_file()
+    public void Command_line_overrides_the_config_file() // R5, R6
     {
         using var host = BuildHost(
             new() { ["Extract:OutputFolder"] = "from-config", ["Extract:IntervalMinutes"] = "5" },
-            ["--output", _folder, "--interval", "7"]);
+            [$"--Extract:OutputFolder={_folder}", "--Extract:IntervalMinutes=7"]);
 
         var options = host.Services.GetRequiredService<IOptions<ExtractOptions>>().Value;
 
         Assert.Equal((_folder, 7), (options.OutputFolder, options.IntervalMinutes));
     }
 
-    [Fact]
-    public async Task Rejects_a_missing_value_after_output()
-    {
-        using var host = BuildHost(new() { ["Extract:IntervalMinutes"] = "5" }, ["--output", "--interval", "1"]);
-
-        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
-
-        Assert.Contains("--output", error.Message);
-        Assert.False(Directory.Exists("--interval"));
-    }
-
     private static IHost BuildHost(Dictionary<string, string?> settings, string[]? args = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.Configuration.AddCommandLine(args ?? [], CommandLineSwitches.Mappings);
+        builder.Configuration.AddCommandLine(args ?? []);
         builder.Services.AddPowerPosition();
         return builder.Build();
     }

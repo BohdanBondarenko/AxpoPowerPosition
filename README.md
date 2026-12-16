@@ -21,13 +21,13 @@ dotnet test
 ## Run
 
 ```powershell
-dotnet run --project src/PowerPosition.Worker -- --output C:\PowerPositions --interval 5
+dotnet run --project src/PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPositions --Extract:IntervalMinutes=5
 ```
 
 | Setting | Command line | `appsettings.json` | Default |
 |---|---|---|---|
-| Report folder | `--output <folder>` | `Extract:OutputFolder` | `output` |
-| Interval, minutes (1–1440) | `--interval <minutes>` | `Extract:IntervalMinutes` | `5` |
+| Report folder | `--Extract:OutputFolder=<folder>` | `Extract:OutputFolder` | `output` |
+| Interval, minutes (1–1440) | `--Extract:IntervalMinutes=<minutes>` | `Extract:IntervalMinutes` | `5` |
 | First retry pause | – | `Retry:InitialDelay` | `00:00:01` |
 | Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
 
