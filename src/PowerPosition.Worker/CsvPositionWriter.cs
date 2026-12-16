@@ -14,7 +14,6 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
     {
         var folder = options.Value.OutputFolder;
         Directory.CreateDirectory(folder);
-        DeleteOrphanTempFiles(folder);
 
         var localExtractTime = TimeZoneInfo.ConvertTime(extractTime, TradingDay.London);
 
@@ -72,22 +71,4 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
     // and no "-0" when volumes cancel out. Adding 0.0 turns -0.0 into 0.0.
     internal static string FormatVolume(double volume) =>
         (Math.Round(volume, 10) + 0.0).ToString("0.##########", CultureInfo.InvariantCulture);
-
-    // A process killed while writing leaves its temp file behind. A write takes milliseconds,
-    // so a temp file older than an hour is an orphan.
-    private static void DeleteOrphanTempFiles(string folder)
-    {
-        foreach (var file in Directory.EnumerateFiles(folder, "PowerPosition_*.tmp"))
-        {
-            try
-            {
-                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
-                    File.Delete(file);
-            }
-            catch (IOException)
-            {
-                // Still in use or already gone: try again on the next write.
-            }
-        }
-    }
 }

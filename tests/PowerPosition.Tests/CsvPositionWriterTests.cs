@@ -92,22 +92,6 @@ public sealed class CsvPositionWriterTests : IDisposable
         Assert.Equal(expected, CsvPositionWriter.FormatVolume(volume));
 
     [Fact]
-    public async Task Deletes_temp_files_left_by_a_killed_process()
-    {
-        Directory.CreateDirectory(_folder);
-        var orphan = Path.Combine(_folder, "PowerPosition_20261216_0900.csv.abc.tmp");
-        var recent = Path.Combine(_folder, "PowerPosition_20261216_0955.csv.def.tmp");
-        await File.WriteAllTextAsync(orphan, "");
-        await File.WriteAllTextAsync(recent, "");
-        File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddHours(-2));
-
-        await _writer.WriteAsync(new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero), [], CancellationToken.None);
-
-        Assert.False(File.Exists(orphan));
-        Assert.True(File.Exists(recent)); // may still be written by another extract
-    }
-
-    [Fact]
     public async Task Never_overwrites_an_existing_report()
     {
         var extractTime = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
