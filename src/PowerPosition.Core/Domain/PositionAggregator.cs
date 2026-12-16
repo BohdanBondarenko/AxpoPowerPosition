@@ -1,0 +1,31 @@
+namespace PowerPosition.Core.Domain;
+
+public static class PositionAggregator
+{
+    /// <summary>
+    /// Sums volumes per period across all trades. Returns one row per period of the day,
+    /// with 0 for periods no trade covers.
+    /// </summary>
+    public static IReadOnlyList<HourlyPosition> Aggregate(DateOnly tradingDate, IEnumerable<Trade> trades)
+    {
+        var volumes = new double[TradingDay.PeriodCount(tradingDate)];
+
+        foreach (var trade in trades)
+        {
+            if (trade.Date != tradingDate)
+                throw new ArgumentException($"Trade for {trade.Date} in the position for {tradingDate}.", nameof(trades));
+
+            foreach (var period in trade.Periods)
+            {
+                if (period.Period < 1 || period.Period > volumes.Length)
+                    throw new ArgumentException($"Period {period.Period} is outside the {volumes.Length} periods of {tradingDate}.", nameof(trades));
+
+                volumes[period.Period - 1] += period.Volume;
+            }
+        }
+
+        return volumes
+            .Select((volume, i) => new HourlyPosition(TradingDay.PeriodStart(tradingDate, i + 1), volume))
+            .ToList();
+    }
+}
