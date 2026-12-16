@@ -30,9 +30,9 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | D3 | Trading date passed to `GetTrades` | The trading day that contains the extract time: local time ≥ 23:00 → tomorrow's date, otherwise today's. | Default |
 | D4 | DST days | Write the real local time of each period: 25 rows with `01:00` twice in October, 23 rows without `01:00` in March. Computed via UTC: period n starts at (23:00 London on the previous day, in UTC) + (n−1) h, converted back to London time. | Default |
 | D5 | Time in the file name | The scheduled tick time, not the moment the file is written. The trading date is fixed at tick time too. Files are written to a temp file and then renamed (atomic). A report is never overwritten: a name clash (repeated hour on the clocks-back day, restart in the same minute, clock set back) gets a `_2`, `_3` suffix. | Default |
-| D6 | Overlapping extracts | The scheduler does not await an extract before the next tick. Each extract is independent: own tick time, own `PowerService`, own data, own file name. No locks are needed because the shared singletons are stateless. On shutdown the scheduler waits for running extracts; they are aborted only when the host shutdown timeout runs out. | Agreed |
+| D6 | Overlapping extracts | The scheduler does not await an extract before the next tick. Each extract is independent: own tick time, own `PowerService`, own data, own file name. No locks are needed because the shared singletons are stateless. On shutdown the scheduler waits for running extracts; the host stops waiting after its shutdown timeout (30 s). | Agreed |
 | D7 | Process restart | Extracts missed while the process was down are not caught up. An extract runs on start (R8). | Default |
-| D8 | Logging | Serilog: console + rolling file. Console sink set in code (never silent); file sink in `appsettings.json`. Each extract logs tick time (London), trading date, attempt, trade count, duration, file path. | Default |
+| D8 | Logging | Serilog: console + rolling file. Set up in one place in `Program.cs`, before the host, so start-up errors are logged too. Each extract logs tick time (London), trading date, attempt, trade count, duration, file path. | Default |
 | D9 | Volume format | Fixed-point with up to 10 decimals (no exponent, no float noise, no `-0`); `InvariantCulture`; comma separator; header `Local Time,Volume`. NaN or infinite volumes are rejected. | Default |
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
@@ -84,12 +84,11 @@ AxpoPowerPosition/
 │  │  ├─ PositionExtractor.cs        one extract: date → trades (with retries) → aggregate → write
 │  │  └─ RetryOptions.cs
 │  └─ PowerPosition.Worker/
-│     ├─ Program.cs                  host, Serilog, command-line switches
+│     ├─ Program.cs                  working folder, Serilog, host
 │     ├─ ServiceCollectionExtensions.cs  options validation and DI registration
 │     ├─ appsettings.json
 │     ├─ ExtractOptions.cs           output folder, interval; validated on start
 │     ├─ OutputFolderValidator.cs    output folder can be created and written
-│     ├─ CommandLineSwitches.cs      --output and --interval
 │     ├─ ExtractScheduler.cs         BackgroundService: run on start, then every X minutes
 │     ├─ PowerServiceTradeSource.cs  adapter over PowerService.dll
 │     └─ CsvPositionWriter.cs        file name, CSV format, atomic write
@@ -105,19 +104,30 @@ Why Core is separate from Worker: the compiler keeps business rules (dates, DST,
 - Not verified on Linux (PowerService.dll uses a Windows time-zone id).
 - After sleep or hibernation the timer does not catch up the ticks it missed (same as D7).
 - D3 is one reading of "day-ahead": until 23:00 the report is for today's trading day. If reviewers expect tomorrow's date at all times, only `TradingDay.For` changes.
-- If ICU is missing, the time zone falls back to the Windows id `GMT Standard Time`.
+- The London time zone uses the Windows id `GMT Standard Time`, like PowerService.dll; it resolves with or without ICU.
+- A temp file left by a process killed mid-write stays in the output folder (it ends in `.tmp`, so `*.csv` readers ignore it).
 
 ## Review follow-up
 
-An independent review against the challenge found these issues. All are fixed:
+An independent review against the challenge found issues. These are fixed:
 - report overwrite on the clocks-back day;
 - silent logs when started from another folder;
 - no early check of the output folder;
-- the time-zone lookup without ICU;
-- `--output` with no value;
+- the time-zone lookup without ICU (now a single Windows id);
 - extracts cancelled on shutdown;
 - scientific notation and `-0` in volumes;
 - logs mixing time zones;
-- `MaxDelay` < `InitialDelay` accepted;
-- orphan temp files;
 - a log file locked by a second instance.
+
+## Simplification
+
+A later pass removed code that the challenge does not ask for, to keep the extract flow easy to follow:
+- short `--output` / `--interval` switches: the host already reads `--Extract:OutputFolder=…` (R5, R6);
+- the scheduler's own abort token on shutdown: the host shutdown timeout does the same job;
+- orphan temp file cleanup;
+- the time-zone fallback;
+- logging settings in `appsettings.json`: all logging is in `Program.cs`;
+- Windows service hosting;
+- the `MaxDelay >= InitialDelay` rule (the range check stays: a zero pause would hammer the trading system).
+
+`PositionExtractor.RunAsync` now shows the extract steps in three lines; the retry rule (R7) is in `RetryUntilAsync`.

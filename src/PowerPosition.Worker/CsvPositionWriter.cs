@@ -30,7 +30,7 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         }
     }
 
-    // Never overwrite: the same local minute repeats on the clocks-back day (01:00–01:59 twice),
+    // R7: never overwrite: the same local minute repeats on the clocks-back day (01:00–01:59 twice),
     // after a restart or when the clock is set back. A later report gets a _2, _3 … suffix.
     private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
     {

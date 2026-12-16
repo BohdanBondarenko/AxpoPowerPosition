@@ -5,6 +5,36 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 - The challenge requirements are in [docs/challenge.md](docs/challenge.md).
 - The design decisions and their reasons are in [docs/design-decisions.md](docs/design-decisions.md).
 
+## How one extract works
+
+```mermaid
+flowchart LR
+    T["ExtractScheduler<br/>on start, then every X min"] -->|"not awaited"| E["PositionExtractor.RunAsync"]
+    E --> D["TradingDay.For<br/>which trading date"]
+    D --> S["PowerServiceTradeSource<br/>GetTradesAsync"]
+    S --> A["PositionAggregator<br/>sum per hour, London time"]
+    A --> W["CsvPositionWriter<br/>PowerPosition_YYYYMMDD_HHMM.csv"]
+    S -. "fails" .-> R["RetryUntilAsync<br/>pause 1 s → 10 s,<br/>until next extract is due"]
+    W -. "fails" .-> R
+    R -. "retry" .-> S
+```
+
+## Requirements → code
+
+| # | Requirement (from the challenge) | Code | Tests |
+|---|---|---|---|
+| R1 | .NET in support, C# | `net10.0` in `Directory.Build.props` | – |
+| R2 | Aggregate per hour in London local time; the day starts at 23:00 the day before | `TradingDay`, `PositionAggregator` | `TradingDayTests`, `PositionAggregatorTests` |
+| R3 | CSV with `Local Time` (`HH:MM`) and `Volume`, header row | `CsvPositionWriter.Format` | `CsvPositionWriterTests` |
+| R4 | File name `PowerPosition_YYYYMMDD_HHMM.csv`, local time of the extract | `CsvPositionWriter.FileName` | `CsvPositionWriterTests` |
+| R5 | Output folder from the command line or a config file | `ExtractOptions.OutputFolder`, `OutputFolderValidator` | `HostConfigurationTests` |
+| R6 | Extract every X minutes (±1 min), X from the command line or a config file | `ExtractScheduler`, `ExtractOptions.IntervalMinutes` | `ExtractSchedulerTests`, `HostConfigurationTests` |
+| R7 | No scheduled extract may be missed | `ExtractScheduler` (extracts not awaited), `PositionExtractor.RetryUntilAsync`, `CsvPositionWriter` (never overwrite) | `ExtractSchedulerTests`, `PositionExtractorTests`, `CsvPositionWriterTests` |
+| R8 | Extract on start, then every interval | `ExtractScheduler.ExecuteAsync` (`do … while`) | `ExtractSchedulerTests` |
+| R9 | Logging good enough for production support | `Program.cs` (console + daily file), log lines in `PositionExtractor` and `ExtractScheduler` | – |
+
+The key lines carry `// R…` comments with the same numbers.
+
 ## Requirements
 
 - .NET SDK 10
@@ -31,8 +61,8 @@ dotnet run --project src/PowerPosition.Worker -- --Extract:OutputFolder=C:\Power
 | Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
 
 - The command line overrides `appsettings.json`.
-- Relative paths (reports and logs) resolve against the app folder, not the working directory. So the app behaves the same from a shell, a scheduled task or a Windows service.
-- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, and `MaxDelay` below `InitialDelay`.
+- Relative paths (reports and logs) resolve against the app folder, not the working directory. So the app behaves the same from a shell or a scheduled task.
+- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, and a zero retry pause.
 
 ## Output
 
