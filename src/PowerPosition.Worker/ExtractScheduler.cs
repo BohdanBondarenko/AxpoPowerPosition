@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using PowerPosition.Core;
+using PowerPosition.Core.Domain;
 
 namespace PowerPosition.Worker;
 
@@ -17,7 +18,9 @@ public sealed class ExtractScheduler(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromMinutes(options.Value.IntervalMinutes);
-        logger.LogInformation("Extracting every {Interval} to {OutputFolder}", interval, Path.GetFullPath(options.Value.OutputFolder));
+        // Touching TradingDay.London here makes a missing time zone fail at start, not in every extract.
+        logger.LogInformation("Extracting every {Interval} to {OutputFolder}, trading day in time zone {TimeZone}",
+            interval, Path.GetFullPath(options.Value.OutputFolder), TradingDay.London.Id);
 
         var running = new List<Task>();
         // PeriodicTimer keeps a fixed rate: the time an extract takes does not shift later ticks.

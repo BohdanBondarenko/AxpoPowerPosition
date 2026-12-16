@@ -8,7 +8,7 @@ public static class TradingDay
 {
     private const int StartHour = 23;
 
-    public static readonly TimeZoneInfo London = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
+    public static readonly TimeZoneInfo London = FindLondon();
 
     /// <summary>The trading date that contains <paramref name="moment"/>.</summary>
     public static DateOnly For(DateTimeOffset moment)
@@ -37,4 +37,11 @@ public static class TradingDay
         var local = tradingDate.AddDays(-1).ToDateTime(new TimeOnly(StartHour, 0));
         return new DateTimeOffset(local, London.GetUtcOffset(local)).ToUniversalTime();
     }
+
+    // The IANA id needs ICU; without it (older Windows Server, DOTNET_SYSTEM_GLOBALIZATION_USENLS=1)
+    // only the Windows id exists. PowerService itself uses "GMT Standard Time".
+    private static TimeZoneInfo FindLondon() =>
+        TimeZoneInfo.TryFindSystemTimeZoneById("Europe/London", out var london)
+            ? london
+            : TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
 }
