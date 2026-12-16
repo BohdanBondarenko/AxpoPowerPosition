@@ -105,7 +105,13 @@ public sealed class PositionExtractorTests
         Assert.True(await RunAsync(ExtractTime.AddMinutes(5), extractor));
 
         var pauses = attemptTimes.Zip(attemptTimes.Skip(1), (a, b) => (b - a).TotalSeconds);
-        Assert.Equal([1d, 2, 2, 2], pauses);
+        // The test advances the fake clock in 100 ms steps while the extract runs on the thread pool,
+        // so an attempt can be recorded one step late; allow that, but no pause may reach 3 s.
+        Assert.Collection(pauses,
+            p => Assert.InRange(p, 1, 1.3),
+            p => Assert.InRange(p, 1.7, 2.3),
+            p => Assert.InRange(p, 1.7, 2.3),
+            p => Assert.InRange(p, 1.7, 2.3));
     }
 
     [Fact]
