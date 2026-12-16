@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PowerPosition.Core.Abstractions;
@@ -23,8 +24,9 @@ public sealed class PositionExtractor(
         var tradingDate = TradingDay.For(extractTime);
         using var scope = logger.BeginScope(new Dictionary<string, object>
         {
-            ["ExtractTime"] = extractTime,
-            ["TradingDate"] = tradingDate,
+            // ISO strings in London time, the same clock as the report name; DateTimeOffset would log machine-culture UTC.
+            ["ExtractTime"] = LondonTime(extractTime),
+            ["TradingDate"] = tradingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         });
 
         var options = retryOptions.Value;
@@ -48,7 +50,7 @@ public sealed class PositionExtractor(
             {
                 if (timeProvider.GetUtcNow() + delay >= deadline)
                 {
-                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {Deadline}", attempt, deadline);
+                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {Deadline}", attempt, LondonTime(deadline));
                     return false;
                 }
 
@@ -59,4 +61,7 @@ public sealed class PositionExtractor(
             }
         }
     }
+
+    private static string LondonTime(DateTimeOffset time) =>
+        TimeZoneInfo.ConvertTime(time, TradingDay.London).ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
 }

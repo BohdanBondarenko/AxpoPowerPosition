@@ -43,6 +43,20 @@ public sealed class HostConfigurationTests : IDisposable
     }
 
     [Fact]
+    public async Task Fails_on_start_when_MaxDelay_is_below_InitialDelay()
+    {
+        using var host = BuildHost(new()
+        {
+            ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "5",
+            ["Retry:InitialDelay"] = "00:00:05", ["Retry:MaxDelay"] = "00:00:00.5",
+        });
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("MaxDelay", error.Message);
+    }
+
+    [Fact]
     public async Task Reports_an_unwritable_output_folder_by_name()
     {
         using var host = BuildHost(new() { ["Extract:OutputFolder"] = "C:\\bad|name<>", ["Extract:IntervalMinutes"] = "5" });
