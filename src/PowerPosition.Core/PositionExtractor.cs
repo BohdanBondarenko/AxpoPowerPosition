@@ -28,30 +28,40 @@ public sealed class PositionExtractor(
             ["ExtractTime"] = LondonTime(extractTime),
             ["TradingDate"] = tradingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         });
+        var started = timeProvider.GetTimestamp();
 
+        return await RetryUntilAsync(nextExtractDue, cancellationToken, async attempt =>
+        {
+            var trades = await tradeSource.GetTradesAsync(tradingDate, cancellationToken);       // trading system
+            var position = PositionAggregator.Aggregate(tradingDate, trades);                   // R2: per hour, London time
+            var path = await positionWriter.WriteAsync(extractTime, position, cancellationToken); // R3, R4: CSV file
+
+            logger.LogInformation(
+                "Extract written to {Path}: {TradeCount} trades, {PeriodCount} periods, attempt {Attempt}, took {Elapsed}",
+                path, trades.Count, position.Count, attempt, timeProvider.GetElapsedTime(started));
+        });
+    }
+
+    // R7: retry until the next extract is due; from then on its newer data replaces this report.
+    // The pause doubles from InitialDelay up to MaxDelay. See docs/design-decisions.md, D13.
+    private async Task<bool> RetryUntilAsync(DateTimeOffset nextExtractDue, CancellationToken cancellationToken, Func<int, Task> attemptAsync)
+    {
         var options = retryOptions.Value;
         var delay = options.InitialDelay;
-        var started = timeProvider.GetTimestamp();
 
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                var trades = await tradeSource.GetTradesAsync(tradingDate, cancellationToken);
-                var position = PositionAggregator.Aggregate(tradingDate, trades);
-                var path = await positionWriter.WriteAsync(extractTime, position, cancellationToken);
-
-                logger.LogInformation(
-                    "Extract written to {Path}: {TradeCount} trades, {PeriodCount} periods, attempt {Attempt}, took {Elapsed}",
-                    path, trades.Count, position.Count, attempt, timeProvider.GetElapsedTime(started));
+                await attemptAsync(attempt);
                 return true;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                // R7: retry until the next extract is due; from then on its newer data replaces this report.
                 if (timeProvider.GetUtcNow() + delay >= nextExtractDue)
                 {
-                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {NextExtractDue}", attempt, LondonTime(nextExtractDue));
+                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {NextExtractDue}",
+                        attempt, LondonTime(nextExtractDue));
                     return false;
                 }
 
