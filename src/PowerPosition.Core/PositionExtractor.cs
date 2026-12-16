@@ -8,7 +8,7 @@ namespace PowerPosition.Core;
 
 /// <summary>
 /// One extract: request the trades of the trading day, aggregate them and write the report.
-/// A failed attempt is retried as a whole until it succeeds or the deadline (the next extract) comes.
+/// A failed attempt is retried as a whole until it succeeds or the next extract is due.
 /// </summary>
 public sealed class PositionExtractor(
     ITradeSource tradeSource,
@@ -17,8 +17,8 @@ public sealed class PositionExtractor(
     IOptions<RetryOptions> retryOptions,
     ILogger<PositionExtractor> logger)
 {
-    /// <returns><c>true</c> when the report was written, <c>false</c> when the extract gave up at the deadline.</returns>
-    public async Task<bool> RunAsync(DateTimeOffset extractTime, DateTimeOffset deadline, CancellationToken cancellationToken)
+    /// <returns><c>true</c> when the report was written, <c>false</c> when it gave up because the next extract was due.</returns>
+    public async Task<bool> RunAsync(DateTimeOffset extractTime, DateTimeOffset nextExtractDue, CancellationToken cancellationToken)
     {
         // The trading date is fixed by the scheduled time, so a retry after 23:00 still reports the same day.
         var tradingDate = TradingDay.For(extractTime);
@@ -48,9 +48,10 @@ public sealed class PositionExtractor(
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                if (timeProvider.GetUtcNow() + delay >= deadline)
+                // R7: retry until the next extract is due; from then on its newer data replaces this report.
+                if (timeProvider.GetUtcNow() + delay >= nextExtractDue)
                 {
-                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {Deadline}", attempt, LondonTime(deadline));
+                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {NextExtractDue}", attempt, LondonTime(nextExtractDue));
                     return false;
                 }
 

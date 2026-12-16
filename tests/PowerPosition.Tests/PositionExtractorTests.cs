@@ -32,7 +32,7 @@ public sealed class PositionExtractorTests
     {
         _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>())).ReturnsAsync([Trade(TradingDate, 10), Trade(TradingDate, 5)]);
 
-        var written = await RunAsync(deadline: ExtractTime.AddMinutes(5));
+        var written = await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5));
 
         Assert.True(written);
         _writer.Verify(w => w.WriteAsync(ExtractTime,
@@ -58,7 +58,7 @@ public sealed class PositionExtractorTests
             .ThrowsAsync(new InvalidOperationException("down"))
             .ReturnsAsync([Trade(TradingDate, 1)]);
 
-        var written = await RunAsync(deadline: ExtractTime.AddMinutes(5));
+        var written = await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5));
 
         Assert.True(written);
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(3));
@@ -72,16 +72,16 @@ public sealed class PositionExtractorTests
             .ThrowsAsync(new IOException("disk full"))
             .ReturnsAsync("report.csv");
 
-        Assert.True(await RunAsync(deadline: ExtractTime.AddMinutes(5)));
+        Assert.True(await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5)));
     }
 
     [Fact]
-    public async Task Gives_up_when_the_next_retry_would_pass_the_deadline()
+    public async Task Gives_up_when_the_next_retry_would_pass_the_next_extract()
     {
         _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("down"));
 
-        // Delays 1 s and 2 s fit before the deadline; the next one (4 s, at 3 s) would not.
-        var written = await RunAsync(deadline: ExtractTime.AddSeconds(5));
+        // Delays 1 s and 2 s fit before the next extract is due; the next one (4 s, at 3 s) would not.
+        var written = await RunAsync(nextExtractDue: ExtractTime.AddSeconds(5));
 
         Assert.False(written);
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(3));
@@ -133,9 +133,9 @@ public sealed class PositionExtractorTests
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    private async Task<bool> RunAsync(DateTimeOffset deadline, PositionExtractor? extractor = null, DateTimeOffset? extractTime = null)
+    private async Task<bool> RunAsync(DateTimeOffset nextExtractDue, PositionExtractor? extractor = null, DateTimeOffset? extractTime = null)
     {
-        var run = (extractor ?? _extractor).RunAsync(extractTime ?? ExtractTime, deadline, CancellationToken.None);
+        var run = (extractor ?? _extractor).RunAsync(extractTime ?? ExtractTime, nextExtractDue, CancellationToken.None);
         for (var i = 0; i < 1000 && !run.IsCompleted; i++)
         {
             await Task.Delay(1);

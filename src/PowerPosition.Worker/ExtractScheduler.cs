@@ -48,12 +48,12 @@ public sealed class ExtractScheduler(
         await Task.WhenAll(running);
     }
 
-    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset deadline, CancellationToken abortToken)
+    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset nextExtractDue, CancellationToken abortToken)
     {
         await Task.Yield(); // let the loop go back to the timer at once
         try
         {
-            await extractor.RunAsync(extractTime, deadline, abortToken);
+            await extractor.RunAsync(extractTime, nextExtractDue, abortToken);
         }
         catch (OperationCanceledException) when (abortToken.IsCancellationRequested)
         {

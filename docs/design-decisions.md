@@ -37,11 +37,33 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
 | D12 | Source control | Git, small commits with meaningful messages. Publish to GitHub only after explicit approval. | Default |
-| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success or the next tick is due. Then log an error and give up. Plain loop, no Polly. Pauses are configurable. | Default |
+| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success or the next extract is due (`nextExtractDue`). Then log an error and give up. Plain loop, no Polly. Pauses are configurable. See "Why retry until the next extract is due" below. | Agreed |
 | D14 | Sync or async API | `GetTradesAsync`. | Default |
 | D15 | PowerService lifetime | `new PowerService()` inside `PowerServiceTradeSource` on every call, with a code comment that explains why (shared unsynchronised `Random`). Rejected: DI singleton (unsafe when extracts overlap), singleton + semaphore (serialises extracts), scope per extract (more wiring for the same result). | Agreed |
 | D16 | Test doubles | Moq (4.20.72, a version without SponsorLink) for `ITradeSource` and `IPositionWriter`. | Agreed |
 | D17 | Testing the adapter | Test only the mapping `ToTrade(PowerTrade)`, with data built by `PowerTrade.Create` and `SetVolume`. The real `PowerService` call is not tested (slow and random). | Default |
+
+## Why retry until the next extract is due
+
+R7 says a scheduled extract must not be missed, and PowerService fails on about 10% of calls. So each extract retries. The question is for how long.
+
+| Option | For | Against |
+|---|---|---|
+| Retry forever | No report is ever lost | During a long outage the open extracts pile up (12 per hour at a 5-minute interval). When the service recovers, the report named `_1000` holds data from 11:00, so its name is wrong. |
+| Fixed number of attempts (e.g. 5) | Easiest to explain and test | An outage longer than about 20 s loses the report, although there was still time before the next extract. |
+| **Until the next extract is due (chosen)** | Uses all the useful time. At most 2 extracts are open at once. The data in a report is at most one interval late. | The idea needs this explanation; it is not obvious from the code alone. |
+
+```
+10:00 ──✗──✗──✓  PowerPosition_..._1000.csv                  (usual case: 1–2 retries)
+10:00 ──✗──✗──✗── … ──✗|10:05  gives up, no _1000 file, ERROR in the log
+                        10:05 ──✓  PowerPosition_..._1005.csv (newer data)
+```
+
+Once the next extract is due, retrying the old one has no value, because the next report has newer data. Giving up earlier loses a report that could still be produced.
+
+Limit: an outage longer than one interval loses reports with any bounded policy. Only "retry forever" avoids that, and its reports hold data that does not match their name.
+
+In the code this limit is called `nextExtractDue` (`PositionExtractor.RunAsync`).
 
 ## Solution structure
 
