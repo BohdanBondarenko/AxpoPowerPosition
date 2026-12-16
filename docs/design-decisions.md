@@ -1,7 +1,7 @@
 # Design decisions
 
 Outcome of the design session held before implementation (2026-12-16).
-The requirements are in the challenge [README](../README.md); requirement numbers below (R1–R9) refer to its list.
+The requirements are in [challenge.md](challenge.md); requirement numbers below (R1–R9) refer to its list.
 
 Status of each decision:
 - **Agreed**: discussed and confirmed explicitly.
@@ -48,7 +48,7 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 ```
 AxpoPowerPosition/
 ├─ lib/PowerService.dll
-├─ docs/design-decisions.md
+├─ docs/challenge.md, docs/design-decisions.md
 ├─ src/
 │  ├─ PowerPosition.Core/            no reference to PowerService.dll, files or the host
 │  │  ├─ Domain/
@@ -62,7 +62,8 @@ AxpoPowerPosition/
 │  │  ├─ PositionExtractor.cs        one extract: date → trades (with retries) → aggregate → write
 │  │  └─ RetryOptions.cs
 │  └─ PowerPosition.Worker/
-│     ├─ Program.cs                  host, Serilog, options, DI
+│     ├─ Program.cs                  host, Serilog, command-line switches
+│     ├─ ServiceCollectionExtensions.cs  options validation and DI registration
 │     ├─ appsettings.json
 │     ├─ ExtractOptions.cs           output folder, interval; validated on start
 │     ├─ ExtractScheduler.cs         BackgroundService: run on start, then every X minutes

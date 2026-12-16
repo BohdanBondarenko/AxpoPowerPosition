@@ -1,109 +1,70 @@
-# Coding Challenge Requirements
-## Overview
-The power traders require an intra-day report to give them their day ahead power position. The report should output the aggregated volume per hour to a CSV file based upon a configurable schedule.
+# Power Position
+
+A .NET 10 worker service that writes the day-ahead power position for traders to a CSV file. It runs an extract on start and then every X minutes.
+
+- The challenge requirements are in [docs/challenge.md](docs/challenge.md).
+- The design decisions and their reasons are in [docs/design-decisions.md](docs/design-decisions.md).
 
 ## Requirements
-1. Must be implemented as a .Net Core (preferably using an in-support version) application using either C# or F# (dotnet new console or dotnet new worker are good possible starting points).
-2. All trade positions must be aggregated per hour (local/wall clock time). Note that for a given day, the actual local start time of the day is 23:00 (11 pm) on the previous day. Local time is in the Europe/London (Dublin, Edinburgh, Lisbon, London in Microsoft Windows) time zone.
-3. CSV output format must be two columns, Local Time (format 24-hour HH:MM e.g. 13:00) and Volume and the first row must be a header row.
-4. CSV filename must be PowerPosition_YYYYMMDD_HHMM.csv where YYYYMMDD is year/month/day e.g. 20141220 for 20 Dec 2014 and HHMM is 24hr time hour and minutes e.g. 1837. The date and time are the local time of extract.
-5. The folder path for storing the CSV file can be either supplied on the command line or read from a configuration file.
-6. An extract must run at a scheduled time interval; every X minutes where the actual interval X is passed on the command line or stored in a configuration file. This extract does not have to run exactly on the minute and can be within +/- 1 minute of the configured interval.
-7. It is not acceptable to miss a scheduled extract.
-8. An extract must run when the application first starts and then run at the interval specified as above.
-9. The application must provide adequate logging for production support to diagnose any issues.
 
-## Additional Notes
-An assembly (.netstandard 2.0) has been provided (PowerService.dll) that must be used to interface with the "trading system". A single interface is provided to retrieve power trades for a specified date. Two methods are provided, one is a synchronous implementation (`IEnumerable<PowerTrade> GetTrades(DateTime date);`) and the other is asynchronous (`Task<IEnumerable<PowerTrade>> GetTradesAsync(DateTime date);`). The implementation can use either of these methods. The class PowerService is the actual implementation of this service. The date argument should be the date to retrieve the power position (volume) for.
-The PowerTrade class contains an array of PowerPeriods for the given day. The period number starts at 1, which is the first period of the day and starts at 23:00 (11 pm) on the previous day. 
-The completed solution must include all source code and be able to be compiled from source. It may be delivered as a cloud storage link to a zip file or a link to a hosted source control repository.
+- .NET SDK 10
+- Windows. `PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`. Linux is not verified.
 
-## Example
-Given that the call to `PowerService.GetTrades` returns the following trade positions:
+## Build and test
 
-**Trade 1**
+```powershell
+dotnet build
+dotnet test
+```
 
-| Date     | Period | Volume |
-|----------|-------:|-------:|
-| 1/4/2015 |      1 |    100 |
-|          |      2 |    100 |
-|          |      3 |    100 |
-|          |      4 |    100 |
-|          |      5 |    100 |
-|          |      6 |    100 |
-|          |      7 |    100 |
-|          |      8 |    100 |
-|          |      9 |    100 |
-|          |     10 |    100 |
-|          |     11 |    100 |
-|          |     12 |    100 |
-|          |     13 |    100 |
-|          |     14 |    100 |
-|          |     15 |    100 |
-|          |     16 |    100 |
-|          |     17 |    100 |
-|          |     18 |    100 |
-|          |     19 |    100 |
-|          |     20 |    100 |
-|          |     21 |    100 |
-|          |     22 |    100 |
-|          |     23 |    100 |
-|          |     24 |    100 |
+## Run
 
-**Trade 2**
+```powershell
+dotnet run --project src/PowerPosition.Worker -- --output C:\PowerPositions --interval 5
+```
 
-| Date     | Period | Volume |
-|----------|-------:|-------:|
-| 1/4/2015 |      1 |     50 |
-|          |      2 |     50 |
-|          |      3 |     50 |
-|          |      4 |     50 |
-|          |      5 |     50 |
-|          |      6 |     50 |
-|          |      7 |     50 |
-|          |      8 |     50 |
-|          |      9 |     50 |
-|          |     10 |     50 |
-|          |     11 |     50 |
-|          |     12 |    -20 |
-|          |     13 |    -20 |
-|          |     14 |    -20 |
-|          |     15 |    -20 |
-|          |     16 |    -20 |
-|          |     17 |    -20 |
-|          |     18 |    -20 |
-|          |     19 |    -20 |
-|          |     20 |    -20 |
-|          |     21 |    -20 |
-|          |     22 |    -20 |
-|          |     23 |    -20 |
-|          |     24 |    -20 |
+| Setting | Command line | `appsettings.json` | Default |
+|---|---|---|---|
+| Report folder | `--output <folder>` | `Extract:OutputFolder` | `output` |
+| Interval, minutes (1–1440) | `--interval <minutes>` | `Extract:IntervalMinutes` | `5` |
+| First retry pause | – | `Retry:InitialDelay` | `00:00:01` |
+| Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
 
-The expected output would be:
+- The command line overrides `appsettings.json`.
+- Relative paths resolve against the working directory.
+- Invalid or missing settings stop the app at start, with a clear log message.
 
-| Local Time | Volume |
-| ---        | ---:   |
-| 23:00      | 150    |
-| 00:00      | 150    |
-| 01:00      | 150    |
-| 02:00      | 150    |
-| 03:00      | 150    |
-| 04:00      | 150    |
-| 05:00      | 150    |
-| 06:00      | 150    |
-| 07:00      | 150    |
-| 08:00      | 150    |
-| 09:00      | 150    |
-| 10:00      | 80    |
-| 11:00      | 80    |
-| 12:00      | 80    |
-| 13:00      | 80    |
-| 14:00      | 80    |
-| 15:00      | 80    |
-| 16:00      | 80    |
-| 17:00      | 80    |
-| 18:00      | 80    |
-| 19:00      | 80    |
-| 20:00      | 80    |
-| 21:00      | 80    |
-| 22:00      | 80    |
+## Output
+
+- File name: `PowerPosition_YYYYMMDD_HHMM.csv`. The date and time are the London local time of the scheduled extract.
+- Content: a `Local Time,Volume` header, then one row per period of the trading day. The day starts at 23:00 London time on the previous day.
+- DST days: on the day the clocks go forward there are 23 rows. On the day the clocks go back there are 25 rows, and `01:00` appears twice.
+
+## Logs
+
+- Logs go to the console and to `logs/power-position-YYYYMMDD.log`. A new file starts each day, and 30 files are kept.
+- Each extract writes one line with:
+  - its scheduled time;
+  - the trading date;
+  - the number of trades;
+  - the attempt number;
+  - how long it took;
+  - the file path.
+- A failed attempt is logged as a warning. An extract that gives up is logged as an error.
+- The format comes from the `Serilog` section of `appsettings.json`.
+
+## Reliability
+
+- `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s.
+- An extract gives up only when its next retry would pass the next scheduled extract.
+- Extracts run independently. A slow or failing extract does not delay the next one.
+- Extracts missed while the app was not running are not created later.
+
+## Manual checks
+
+`PowerService.dll` reads the `SERVICE_MODE` environment variable:
+
+```powershell
+$env:SERVICE_MODE = "Error"   # every call fails: watch the retries and the give-up in the log
+$env:SERVICE_MODE = "Test"    # 2 trades, volume = period number
+```
