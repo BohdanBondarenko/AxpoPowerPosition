@@ -52,7 +52,8 @@ public sealed class PositionExtractor(
                     return false;
                 }
 
-                logger.LogWarning(ex, "Extract attempt {Attempt} failed; retrying in {Delay}", attempt, delay);
+                // Message only: the full exception is logged once, when the extract gives up.
+                logger.LogWarning("Extract attempt {Attempt} failed: {Error}; retrying in {Delay}", attempt, ex.Message, delay);
                 await Task.Delay(delay, timeProvider, cancellationToken);
                 delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, options.MaxDelay.Ticks));
             }

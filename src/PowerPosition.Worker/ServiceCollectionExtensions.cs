@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using PowerPosition.Core;
 using PowerPosition.Core.Abstractions;
 
@@ -11,6 +12,7 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(ExtractOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<ExtractOptions>, OutputFolderValidator>();
         services.AddOptions<RetryOptions>()
             .BindConfiguration(RetryOptions.SectionName)
             .ValidateDataAnnotations()

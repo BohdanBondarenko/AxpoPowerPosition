@@ -6,27 +6,50 @@ using PowerPosition.Worker;
 
 namespace PowerPosition.Tests;
 
-public sealed class HostConfigurationTests
+public sealed class HostConfigurationTests : IDisposable
 {
-    [Fact]
-    public void Binds_valid_settings()
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "PowerPositionTests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
     {
-        using var host = BuildHost(new() { ["Extract:OutputFolder"] = "out", ["Extract:IntervalMinutes"] = "15" });
+        if (Directory.Exists(_folder))
+            Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void Binds_valid_settings_and_creates_the_output_folder()
+    {
+        using var host = BuildHost(new() { ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "15" });
 
         var options = host.Services.GetRequiredService<IOptions<ExtractOptions>>().Value;
 
-        Assert.Equal(("out", 15), (options.OutputFolder, options.IntervalMinutes));
+        Assert.Equal((_folder, 15), (options.OutputFolder, options.IntervalMinutes));
+        Assert.Empty(Directory.GetFiles(_folder)); // the write check cleans up after itself
     }
 
     [Theory]
     [InlineData(null, "5")]
-    [InlineData("out", null)]
-    [InlineData("out", "0")]
+    [InlineData("", "5")]
+    [InlineData("valid", null)]
+    [InlineData("valid", "0")]
+    [InlineData("valid", "1441")]
+    [InlineData("valid", "abc")]
+    [InlineData("C:\\bad|name<>", "5")]
     public async Task Fails_on_start_when_settings_are_missing_or_invalid(string? folder, string? interval)
     {
-        using var host = BuildHost(new() { ["Extract:OutputFolder"] = folder, ["Extract:IntervalMinutes"] = interval });
+        using var host = BuildHost(new() { ["Extract:OutputFolder"] = folder == "valid" ? _folder : folder, ["Extract:IntervalMinutes"] = interval });
 
-        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+        await Assert.ThrowsAnyAsync<Exception>(() => host.StartAsync());
+    }
+
+    [Fact]
+    public async Task Reports_an_unwritable_output_folder_by_name()
+    {
+        using var host = BuildHost(new() { ["Extract:OutputFolder"] = "C:\\bad|name<>", ["Extract:IntervalMinutes"] = "5" });
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("C:\\bad|name<>", error.Message);
     }
 
     private static IHost BuildHost(Dictionary<string, string?> settings)

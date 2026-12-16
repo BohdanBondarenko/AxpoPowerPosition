@@ -17,7 +17,7 @@ public sealed class ExtractScheduler(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromMinutes(options.Value.IntervalMinutes);
-        logger.LogInformation("Extracting every {Interval} to {OutputFolder}", interval, options.Value.OutputFolder);
+        logger.LogInformation("Extracting every {Interval} to {OutputFolder}", interval, Path.GetFullPath(options.Value.OutputFolder));
 
         var running = new List<Task>();
         // PeriodicTimer keeps a fixed rate: the time an extract takes does not shift later ticks.
