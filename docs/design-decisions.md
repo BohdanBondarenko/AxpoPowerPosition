@@ -37,7 +37,7 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
 | D12 | Source control | Git, small commits with meaningful messages. Publish to GitHub only after explicit approval. | Default |
-| D13 | Errors from PowerService | Retry with growing pauses (1, 2, 5, 10 s, then 10 s) until success or the next tick is due. Then log an error and give up. Plain loop, no Polly. Pauses are configurable. | Default |
+| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success or the next tick is due. Then log an error and give up. Plain loop, no Polly. Pauses are configurable. | Default |
 | D14 | Sync or async API | `GetTradesAsync`. | Default |
 | D15 | PowerService lifetime | `new PowerService()` inside `PowerServiceTradeSource` on every call, with a code comment that explains why (shared unsynchronised `Random`). Rejected: DI singleton (unsafe when extracts overlap), singleton + semaphore (serialises extracts), scope per extract (more wiring for the same result). | Agreed |
 | D16 | Test doubles | Moq (4.20.72, a version without SponsorLink) for `ITradeSource` and `IPositionWriter`. | Agreed |

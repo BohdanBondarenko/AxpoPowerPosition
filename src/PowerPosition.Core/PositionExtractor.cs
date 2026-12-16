@@ -1,0 +1,61 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using PowerPosition.Core.Abstractions;
+using PowerPosition.Core.Domain;
+
+namespace PowerPosition.Core;
+
+/// <summary>
+/// One extract: request the trades of the trading day, aggregate them and write the report.
+/// A failed attempt is retried as a whole until it succeeds or the deadline (the next extract) comes.
+/// </summary>
+public sealed class PositionExtractor(
+    ITradeSource tradeSource,
+    IPositionWriter positionWriter,
+    TimeProvider timeProvider,
+    IOptions<RetryOptions> retryOptions,
+    ILogger<PositionExtractor> logger)
+{
+    /// <returns><c>true</c> when the report was written, <c>false</c> when the extract gave up at the deadline.</returns>
+    public async Task<bool> RunAsync(DateTimeOffset extractTime, DateTimeOffset deadline, CancellationToken cancellationToken)
+    {
+        // The trading date is fixed by the scheduled time, so a retry after 23:00 still reports the same day.
+        var tradingDate = TradingDay.For(extractTime);
+        using var scope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["ExtractTime"] = extractTime,
+            ["TradingDate"] = tradingDate,
+        });
+
+        var options = retryOptions.Value;
+        var delay = options.InitialDelay;
+        var started = timeProvider.GetTimestamp();
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var trades = await tradeSource.GetTradesAsync(tradingDate, cancellationToken);
+                var position = PositionAggregator.Aggregate(tradingDate, trades);
+                var path = await positionWriter.WriteAsync(extractTime, position, cancellationToken);
+
+                logger.LogInformation(
+                    "Extract written to {Path}: {TradeCount} trades, {PeriodCount} periods, attempt {Attempt}, took {Elapsed}",
+                    path, trades.Count, position.Count, attempt, timeProvider.GetElapsedTime(started));
+                return true;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (timeProvider.GetUtcNow() + delay >= deadline)
+                {
+                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {Deadline}", attempt, deadline);
+                    return false;
+                }
+
+                logger.LogWarning(ex, "Extract attempt {Attempt} failed; retrying in {Delay}", attempt, delay);
+                await Task.Delay(delay, timeProvider, cancellationToken);
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, options.MaxDelay.Ticks));
+            }
+        }
+    }
+}
