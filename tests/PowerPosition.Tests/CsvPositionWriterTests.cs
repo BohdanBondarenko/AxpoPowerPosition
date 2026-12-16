@@ -19,14 +19,27 @@ public sealed class CsvPositionWriterTests : IDisposable
             Directory.Delete(_folder, recursive: true);
     }
 
-    [Fact]
-    public async Task Names_the_file_after_the_London_local_extract_time()
+    [Theory]
+    [InlineData("2026-07-01T17:37:00Z", "PowerPosition_20260701_1837.csv")] // BST = UTC+1
+    [InlineData("2026-12-20T18:37:00Z", "PowerPosition_20261220_1837.csv")] // GMT = UTC
+    [InlineData("2026-12-31T23:59:00+02:00", "PowerPosition_20261231_2159.csv")] // input offset is irrelevant
+    public async Task Names_the_file_after_the_London_local_extract_time(string extractTime, string expected)
     {
-        // 17:37 UTC is 18:37 BST.
-        var path = await _writer.WriteAsync(new DateTimeOffset(2026, 7, 1, 17, 37, 0, TimeSpan.Zero), [], CancellationToken.None);
+        var path = await _writer.WriteAsync(DateTimeOffset.Parse(extractTime), [], CancellationToken.None);
 
-        Assert.Equal(Path.Combine(_folder, "PowerPosition_20260701_1837.csv"), path);
-        Assert.Equal([Path.GetFileName(path)], Directory.GetFiles(_folder).Select(Path.GetFileName));
+        Assert.Equal(Path.Combine(_folder, expected), path);
+        Assert.Equal([expected], Directory.GetFiles(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task Keeps_both_reports_of_the_repeated_hour_on_the_clocks_back_day()
+    {
+        // 00:30 UTC is 01:30 BST and 01:30 UTC is 01:30 GMT: the same local minute.
+        var first = await _writer.WriteAsync(new DateTimeOffset(2026, 10, 25, 0, 30, 0, TimeSpan.Zero), [], CancellationToken.None);
+        var second = await _writer.WriteAsync(new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.Zero), [], CancellationToken.None);
+
+        Assert.Equal("PowerPosition_20261025_0130.csv", Path.GetFileName(first));
+        Assert.Equal("PowerPosition_20261025_0130_2.csv", Path.GetFileName(second));
     }
 
     [Fact]
@@ -61,15 +74,18 @@ public sealed class CsvPositionWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task Replaces_an_existing_report_for_the_same_minute()
+    public async Task Never_overwrites_an_existing_report()
     {
         var extractTime = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
         var row = new HourlyPosition(extractTime, 1);
 
-        await _writer.WriteAsync(extractTime, [row], CancellationToken.None);
-        var path = await _writer.WriteAsync(extractTime, [row with { Volume = 2 }], CancellationToken.None);
+        var first = await _writer.WriteAsync(extractTime, [row], CancellationToken.None);
+        var second = await _writer.WriteAsync(extractTime, [row with { Volume = 2 }], CancellationToken.None);
+        var third = await _writer.WriteAsync(extractTime, [row with { Volume = 3 }], CancellationToken.None);
 
-        Assert.EndsWith(",2", (await File.ReadAllLinesAsync(path))[1]);
-        Assert.Single(Directory.GetFiles(_folder));
+        Assert.EndsWith(",1", (await File.ReadAllLinesAsync(first))[1]);
+        Assert.EndsWith("_1000_2.csv", second);
+        Assert.EndsWith("_1000_3.csv", third);
+        Assert.Equal(3, Directory.GetFiles(_folder).Length); // no temp files left behind
     }
 }

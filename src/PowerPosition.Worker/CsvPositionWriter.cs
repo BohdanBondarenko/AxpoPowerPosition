@@ -8,31 +8,51 @@ namespace PowerPosition.Worker;
 
 public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPositionWriter
 {
+    private const int MaxNameAttempts = 100;
+
     public async Task<string> WriteAsync(DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> position, CancellationToken cancellationToken)
     {
         var folder = options.Value.OutputFolder;
         Directory.CreateDirectory(folder);
 
         var localExtractTime = TimeZoneInfo.ConvertTime(extractTime, TradingDay.London);
-        var path = Path.Combine(folder, FileName(localExtractTime));
 
         // Write to a temp file and rename, so a reader never sees a half-written report.
-        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        var tempPath = Path.Combine(folder, $"{FileName(localExtractTime, copy: 1)}.{Guid.NewGuid():N}.tmp");
         try
         {
             await File.WriteAllTextAsync(tempPath, Format(position), cancellationToken);
-            File.Move(tempPath, path, overwrite: true);
+            return MoveToFreeName(tempPath, folder, localExtractTime);
         }
         finally
         {
             File.Delete(tempPath);
         }
-
-        return path;
     }
 
-    internal static string FileName(DateTimeOffset localExtractTime) =>
-        $"PowerPosition_{localExtractTime.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture)}.csv";
+    // Never overwrite: the same local minute repeats on the clocks-back day (01:00–01:59 twice),
+    // after a restart or when the clock is set back. A later report gets a _2, _3 … suffix.
+    private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
+    {
+        for (var copy = 1; copy <= MaxNameAttempts; copy++)
+        {
+            var path = Path.Combine(folder, FileName(localExtractTime, copy));
+            try
+            {
+                File.Move(tempPath, path, overwrite: false);
+                return path;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+            }
+        }
+
+        throw new IOException($"{MaxNameAttempts} reports for {localExtractTime:yyyy-MM-dd HH:mm} already exist in {folder}.");
+    }
+
+    internal static string FileName(DateTimeOffset localExtractTime, int copy = 1) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"PowerPosition_{localExtractTime:yyyyMMdd_HHmm}{(copy > 1 ? $"_{copy}" : "")}.csv");
 
     internal static string Format(IReadOnlyList<HourlyPosition> position)
     {
