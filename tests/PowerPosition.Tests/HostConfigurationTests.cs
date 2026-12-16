@@ -43,17 +43,17 @@ public sealed class HostConfigurationTests : IDisposable
     }
 
     [Fact]
-    public async Task Fails_on_start_when_MaxDelay_is_below_InitialDelay()
+    public async Task Fails_on_start_when_the_retry_pause_is_zero()
     {
         using var host = BuildHost(new()
         {
             ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "5",
-            ["Retry:InitialDelay"] = "00:00:05", ["Retry:MaxDelay"] = "00:00:00.5",
+            ["Retry:InitialDelay"] = "00:00:00",
         });
 
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
-        Assert.Contains("MaxDelay", error.Message);
+        Assert.Contains("InitialDelay", error.Message);
     }
 
     [Fact]
