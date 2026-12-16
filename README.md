@@ -9,7 +9,6 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 
 - .NET SDK 10
 - Windows. `PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`. Linux is not verified.
-- The app can also run as a Windows service, for example: `sc.exe create PowerPosition binPath= "<path>\PowerPosition.Worker.exe --output D:\Reports"`.
 
 ## Build and test
 
@@ -54,7 +53,7 @@ dotnet run --project src/PowerPosition.Worker -- --Extract:OutputFolder=C:\Power
   - how long it took;
   - the file path.
 - A failed attempt is logged as a warning. An extract that gives up is logged as an error.
-- The file log format comes from the `Serilog` section of `appsettings.json`.
+- Logging is set up in `Program.cs`.
 
 ## Reliability
 

@@ -1,25 +1,26 @@
 using PowerPosition.Worker;
 using Serilog;
+using Serilog.Events;
 
-const string ConsoleTemplate = "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {Properties}{NewLine}{Exception}";
-
-// A Windows service or a scheduled task starts in C:\Windows\System32. Work from the app folder so
+// A scheduled task or a service may start in C:\Windows\System32. Work from the app folder so
 // appsettings.json is found and relative paths (reports, logs) do not depend on how the app was started.
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
-// Bootstrap logger: reports failures that happen before the host's logger exists (e.g. invalid settings).
-Log.Logger = new LoggerConfiguration().WriteTo.Console(outputTemplate: ConsoleTemplate).CreateBootstrapLogger();
+// R9: console and a daily log file, set up in one place before the host, so start-up errors are logged too.
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {Properties}{NewLine}{Exception}")
+    .WriteTo.File("logs/power-position-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30, shared: true,
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext} {Message:lj} {Properties}{NewLine}{Exception}")
+    .CreateLogger();
 
 try
 {
     var builder = Host.CreateApplicationBuilder(args);
-
-    builder.Services.AddWindowsService(service => service.ServiceName = "PowerPosition");
-    // Console is set in code, not only in appsettings.json, so the app is never silent.
-    builder.Services.AddSerilog((services, logger) => logger
-        .ReadFrom.Configuration(builder.Configuration)
-        .ReadFrom.Services(services)
-        .WriteTo.Console(outputTemplate: ConsoleTemplate));
+    builder.Services.AddSerilog();
     builder.Services.AddPowerPosition();
 
     builder.Build().Run();
