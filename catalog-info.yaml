@@ -1,0 +1,8 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: axso_etrm_coding_challenge
+spec:
+  type: repository
+  owner: group:default/etrm-development
+  system: etrm-coding-challenges
