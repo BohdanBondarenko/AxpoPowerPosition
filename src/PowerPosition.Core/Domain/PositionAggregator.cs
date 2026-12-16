@@ -20,6 +20,9 @@ public static class PositionAggregator
                 if (period.Period < 1 || period.Period > volumes.Length)
                     throw new ArgumentException($"Period {period.Period} is outside the {volumes.Length} periods of {tradingDate}.", nameof(trades));
 
+                if (!double.IsFinite(period.Volume))
+                    throw new ArgumentException($"Volume {period.Volume} of period {period.Period} is not a number.", nameof(trades));
+
                 volumes[period.Period - 1] += period.Volume;
             }
         }

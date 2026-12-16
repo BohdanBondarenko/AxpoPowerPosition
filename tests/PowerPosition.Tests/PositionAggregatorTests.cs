@@ -54,6 +54,12 @@ public sealed class PositionAggregatorTests
     public void Rejects_a_trade_for_another_date() =>
         Assert.Throws<ArgumentException>(() => PositionAggregator.Aggregate(Date, [Trade(Date.AddDays(1), p => 1)]));
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void Rejects_a_volume_that_is_not_a_number(double volume) =>
+        Assert.Throws<ArgumentException>(() => PositionAggregator.Aggregate(Date, [Trade(Date, p => volume)]));
+
     private static Trade Trade(DateOnly date, Func<int, double> volume, int periods = 24) =>
         new(date, Enumerable.Range(1, periods).Select(p => new TradePeriod(p, volume(p))).ToList());
 }

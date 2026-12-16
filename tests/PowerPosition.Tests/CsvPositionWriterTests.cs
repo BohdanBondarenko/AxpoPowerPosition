@@ -56,21 +56,55 @@ public sealed class CsvPositionWriterTests : IDisposable
         Assert.Equal("22:00,0", lines[^1]);
     }
 
-    [Fact]
-    public void Formats_numbers_the_same_under_any_culture()
+    [Theory]
+    [InlineData("uk-UA")] // comma decimal separator, space group separator
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    [InlineData("ar-SA")] // different digits and minus sign
+    public void Formats_rows_the_same_under_any_culture(string culture)
     {
         var previous = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = new CultureInfo("uk-UA");
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
         try
         {
-            var csv = CsvPositionWriter.Format([new HourlyPosition(new DateTimeOffset(2026, 12, 15, 23, 0, 0, TimeSpan.Zero), 1234.5)]);
+            var csv = CsvPositionWriter.Format(
+            [
+                new HourlyPosition(new DateTimeOffset(2026, 12, 15, 23, 0, 0, TimeSpan.Zero), 1234567.5),
+                new HourlyPosition(new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero), -20.25),
+            ]);
 
-            Assert.Equal("Local Time,Volume\r\n23:00,1234.5\r\n", csv);
+            Assert.Equal("Local Time,Volume\r\n23:00,1234567.5\r\n00:00,-20.25\r\n", csv);
         }
         finally
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Theory]
+    [InlineData(0.1 + 0.2, "0.3")] // float noise
+    [InlineData(-2.842170943040401E-14, "0")] // would print in scientific notation
+    [InlineData(-0.0, "0")]
+    [InlineData(1E15, "1000000000000000")]
+    [InlineData(5797.806536149493, "5797.8065361495")] // rounded to 10 decimals
+    [InlineData(-80, "-80")]
+    public void Formats_volumes_as_plain_decimals(double volume, string expected) =>
+        Assert.Equal(expected, CsvPositionWriter.FormatVolume(volume));
+
+    [Fact]
+    public async Task Deletes_temp_files_left_by_a_killed_process()
+    {
+        Directory.CreateDirectory(_folder);
+        var orphan = Path.Combine(_folder, "PowerPosition_20261216_0900.csv.abc.tmp");
+        var recent = Path.Combine(_folder, "PowerPosition_20261216_0955.csv.def.tmp");
+        await File.WriteAllTextAsync(orphan, "");
+        await File.WriteAllTextAsync(recent, "");
+        File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddHours(-2));
+
+        await _writer.WriteAsync(new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero), [], CancellationToken.None);
+
+        Assert.False(File.Exists(orphan));
+        Assert.True(File.Exists(recent)); // may still be written by another extract
     }
 
     [Fact]
