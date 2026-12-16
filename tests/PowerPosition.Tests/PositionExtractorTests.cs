@@ -88,9 +88,54 @@ public sealed class PositionExtractorTests
         _writer.VerifyNoOtherCalls();
     }
 
-    private async Task<bool> RunAsync(DateTimeOffset deadline)
+    [Fact]
+    public async Task Caps_the_retry_pause_at_MaxDelay()
     {
-        var run = _extractor.RunAsync(ExtractTime, deadline, CancellationToken.None);
+        var attemptTimes = new List<DateTimeOffset>();
+        _source.SetupSequence(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("down"))
+            .ThrowsAsync(new InvalidOperationException("down"))
+            .ThrowsAsync(new InvalidOperationException("down"))
+            .ThrowsAsync(new InvalidOperationException("down"))
+            .ReturnsAsync([Trade(TradingDate, 1)]);
+        var extractor = new PositionExtractor(new RecordingSource(_source.Object, _time, attemptTimes), _writer.Object, _time,
+            Options.Create(new RetryOptions { InitialDelay = TimeSpan.FromSeconds(1), MaxDelay = TimeSpan.FromSeconds(2) }),
+            NullLogger<PositionExtractor>.Instance);
+
+        Assert.True(await RunAsync(ExtractTime.AddMinutes(5), extractor));
+
+        var pauses = attemptTimes.Zip(attemptTimes.Skip(1), (a, b) => (b - a).TotalSeconds);
+        Assert.Equal([1d, 2, 2, 2], pauses);
+    }
+
+    [Fact]
+    public async Task Does_not_retry_after_cancellation()
+    {
+        using var cancel = new CancellationTokenSource();
+        _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()))
+            .Returns(() => { cancel.Cancel(); return Task.FromCanceled<IReadOnlyList<Trade>>(cancel.Token); });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _extractor.RunAsync(ExtractTime, ExtractTime.AddMinutes(5), cancel.Token));
+
+        _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Keeps_the_trading_date_when_a_retry_passes_23_00()
+    {
+        var justBefore23 = new DateTimeOffset(2026, 12, 16, 22, 59, 59, TimeSpan.Zero);
+        _source.SetupSequence(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("down"))
+            .ReturnsAsync([Trade(TradingDate, 1)]);
+        _time.SetUtcNow(justBefore23);
+
+        Assert.True(await RunAsync(justBefore23.AddMinutes(5), extractTime: justBefore23));
+        _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    private async Task<bool> RunAsync(DateTimeOffset deadline, PositionExtractor? extractor = null, DateTimeOffset? extractTime = null)
+    {
+        var run = (extractor ?? _extractor).RunAsync(extractTime ?? ExtractTime, deadline, CancellationToken.None);
         for (var i = 0; i < 1000 && !run.IsCompleted; i++)
         {
             await Task.Delay(1);
@@ -101,4 +146,13 @@ public sealed class PositionExtractorTests
 
     private static Trade Trade(DateOnly date, double volume) =>
         new(date, Enumerable.Range(1, 24).Select(p => new TradePeriod(p, volume)).ToList());
+
+    private sealed class RecordingSource(ITradeSource inner, TimeProvider time, List<DateTimeOffset> attemptTimes) : ITradeSource
+    {
+        public Task<IReadOnlyList<Trade>> GetTradesAsync(DateOnly tradingDate, CancellationToken cancellationToken)
+        {
+            attemptTimes.Add(time.GetUtcNow());
+            return inner.GetTradesAsync(tradingDate, cancellationToken);
+        }
+    }
 }

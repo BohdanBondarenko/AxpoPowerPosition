@@ -10,6 +10,12 @@ public sealed class TradingDayTests
     [InlineData("2026-07-01T21:59:00Z", "2026-07-01")] // summer: 22:59 BST
     [InlineData("2026-07-01T22:00:00Z", "2026-07-02")] // 23:00 BST
     [InlineData("2026-07-02T00:30:00Z", "2026-07-02")]
+    [InlineData("2026-03-28T22:59:00Z", "2026-03-28")] // 22:59 GMT, clocks go forward that night
+    [InlineData("2026-03-28T23:00:00Z", "2026-03-29")]
+    [InlineData("2026-10-24T21:59:00Z", "2026-10-24")] // 22:59 BST, clocks go back that night
+    [InlineData("2026-10-24T22:00:00Z", "2026-10-25")]
+    [InlineData("2026-10-25T00:30:00Z", "2026-10-25")] // first 01:30
+    [InlineData("2026-10-25T01:30:00Z", "2026-10-25")] // second 01:30
     public void For_switches_to_next_date_at_23_00_London(string moment, string expected) =>
         Assert.Equal(DateOnly.Parse(expected), TradingDay.For(DateTimeOffset.Parse(moment)));
 
