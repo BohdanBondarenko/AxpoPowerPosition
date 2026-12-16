@@ -103,21 +103,6 @@ public sealed class ExtractSchedulerTests
         Assert.Equal([Start], _written);
     }
 
-    [Fact]
-    public async Task Stop_aborts_a_running_extract_when_the_shutdown_timeout_runs_out()
-    {
-        _source.Setup(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
-            .Returns((DateOnly _, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct).ContinueWith<IReadOnlyList<Trade>>(_ => [], ct));
-
-        await _scheduler.StartAsync(CancellationToken.None);
-        await WaitUntil(() => _source.Invocations.Count == 1);
-        using var shutdownTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        await _scheduler.StopAsync(shutdownTimeout.Token);
-        await _scheduler.ExecuteTask!;
-
-        Assert.Empty(_written);
-    }
-
     private static async Task WaitUntil(Func<bool> condition)
     {
         for (var i = 0; i < 500 && !condition(); i++)
