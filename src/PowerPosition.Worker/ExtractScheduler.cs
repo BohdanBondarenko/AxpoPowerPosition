@@ -15,6 +15,9 @@ public sealed class ExtractScheduler(
     IOptions<ExtractOptions> options,
     ILogger<ExtractScheduler> logger) : BackgroundService
 {
+    // Cancelled only when the host shutdown timeout runs out: a stop lets running extracts finish first.
+    private readonly CancellationTokenSource _abortExtracts = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromMinutes(options.Value.IntervalMinutes);
@@ -31,7 +34,7 @@ public sealed class ExtractScheduler(
             {
                 var extractTime = timeProvider.GetUtcNow();
                 running.RemoveAll(task => task.IsCompleted);
-                running.Add(RunExtractAsync(extractTime, extractTime + interval, stoppingToken));
+                running.Add(RunExtractAsync(extractTime, extractTime + interval, _abortExtracts.Token));
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -39,23 +42,46 @@ public sealed class ExtractScheduler(
         {
         }
 
+        running.RemoveAll(task => task.IsCompleted);
+        if (running.Count > 0)
+            logger.LogInformation("Stopping: waiting for {Count} running extract(s) to finish", running.Count);
         await Task.WhenAll(running);
     }
 
-    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset deadline, CancellationToken stoppingToken)
+    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset deadline, CancellationToken abortToken)
     {
         await Task.Yield(); // let the loop go back to the timer at once
         try
         {
-            await extractor.RunAsync(extractTime, deadline, stoppingToken);
+            await extractor.RunAsync(extractTime, deadline, abortToken);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (abortToken.IsCancellationRequested)
         {
-            logger.LogWarning("Extract scheduled at {ExtractTime} was cancelled by shutdown", extractTime);
+            logger.LogError("Extract scheduled at {ExtractTime} was aborted: shutdown timeout reached before it finished", extractTime);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Extract scheduled at {ExtractTime} failed unexpectedly", extractTime);
         }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Returns when ExecuteAsync (and so every running extract) is done, or when the shutdown timeout runs out.
+            await base.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            if (cancellationToken.IsCancellationRequested)
+                await _abortExtracts.CancelAsync();
+        }
+    }
+
+    public override void Dispose()
+    {
+        _abortExtracts.Dispose();
+        base.Dispose();
     }
 }

@@ -80,9 +80,42 @@ public sealed class ExtractSchedulerTests
         await WaitUntil(() => _writer.Invocations.Count == 1);
         _time.Advance(Interval);
         await WaitUntil(() => _written.Count == 1);
-        await _scheduler.StopAsync(CancellationToken.None);
+        await _scheduler.StopAsync(new CancellationToken(canceled: true)); // first extract is still retrying
 
         Assert.Equal([Start + Interval], _written);
+    }
+
+    [Fact]
+    public async Task Stop_lets_a_running_extract_finish()
+    {
+        var trades = new TaskCompletionSource<IReadOnlyList<Trade>>();
+        _source.Setup(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>())).Returns(trades.Task);
+
+        await _scheduler.StartAsync(CancellationToken.None);
+        await WaitUntil(() => _source.Invocations.Count == 1);
+        var stop = _scheduler.StopAsync(CancellationToken.None);
+        await Task.Delay(50);
+        Assert.False(stop.IsCompleted);
+
+        trades.SetResult([]);
+        await stop;
+
+        Assert.Equal([Start], _written);
+    }
+
+    [Fact]
+    public async Task Stop_aborts_a_running_extract_when_the_shutdown_timeout_runs_out()
+    {
+        _source.Setup(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Returns((DateOnly _, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct).ContinueWith<IReadOnlyList<Trade>>(_ => [], ct));
+
+        await _scheduler.StartAsync(CancellationToken.None);
+        await WaitUntil(() => _source.Invocations.Count == 1);
+        using var shutdownTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await _scheduler.StopAsync(shutdownTimeout.Token);
+        await _scheduler.ExecuteTask!;
+
+        Assert.Empty(_written);
     }
 
     private static async Task WaitUntil(Func<bool> condition)
