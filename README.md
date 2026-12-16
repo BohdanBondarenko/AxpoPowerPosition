@@ -59,10 +59,11 @@ dotnet run --project src/PowerPosition.Worker -- --Extract:OutputFolder=C:\Power
 | Interval, minutes (1–1440) | `--Extract:IntervalMinutes=<minutes>` | `Extract:IntervalMinutes` | `5` |
 | First retry pause | – | `Retry:InitialDelay` | `00:00:01` |
 | Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
+| Longest wait for trades | – | `Retry:AttemptTimeout` | `00:00:30` |
 
 - The command line overrides `appsettings.json`.
 - Relative paths (reports and logs) resolve against the app folder, not the working directory. So the app behaves the same from a shell or a scheduled task.
-- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, and a zero retry pause.
+- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, and a zero retry pause or timeout.
 
 ## Output
 
@@ -87,10 +88,10 @@ dotnet run --project src/PowerPosition.Worker -- --Extract:OutputFolder=C:\Power
 
 ## Reliability
 
-- `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s.
+- `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s. A call with no answer after 30 s counts as failed.
 - An extract gives up only when its next retry would pass the next scheduled extract.
 - Extracts run independently. A slow or failing extract does not delay the next one.
-- On stop, running extracts are allowed to finish within the host shutdown timeout (30 s).
+- On stop, running extracts are allowed to finish within the host shutdown timeout (30 s). The log says how many it waits for; if `All extracts finished` does not follow, they were cut off.
 - Extracts missed while the app was not running (or the machine was asleep) are not created later.
 
 ## Manual checks

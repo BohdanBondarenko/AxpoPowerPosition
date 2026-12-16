@@ -32,7 +32,8 @@ public sealed class PositionExtractor(
 
         return await RetryUntilAsync(nextExtractDue, cancellationToken, async attempt =>
         {
-            var trades = await tradeSource.GetTradesAsync(tradingDate, cancellationToken);       // trading system
+            var trades = await tradeSource.GetTradesAsync(tradingDate, cancellationToken)        // trading system
+                .WaitAsync(retryOptions.Value.AttemptTimeout, timeProvider, cancellationToken);
             var position = PositionAggregator.Aggregate(tradingDate, trades);                   // R2: per hour, London time
             var path = await positionWriter.WriteAsync(extractTime, position, cancellationToken); // R3, R4: CSV file
 

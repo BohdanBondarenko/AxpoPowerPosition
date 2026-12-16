@@ -26,7 +26,9 @@ public sealed class ExtractSchedulerTests
             .Callback((DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> _, CancellationToken _) => { lock (_written) _written.Add(extractTime); })
             .ReturnsAsync("report.csv");
 
-        var extractor = new PositionExtractor(_source.Object, _writer.Object, _time, Options.Create(new RetryOptions()),
+        // The timeout is longer than the interval, so a pending extract stays pending when a test advances the clock.
+        var extractor = new PositionExtractor(_source.Object, _writer.Object, _time,
+            Options.Create(new RetryOptions { AttemptTimeout = 2 * Interval }),
             NullLogger<PositionExtractor>.Instance);
         _scheduler = new ExtractScheduler(extractor, _time,
             Options.Create(new ExtractOptions { OutputFolder = "unused", IntervalMinutes = (int)Interval.TotalMinutes }),

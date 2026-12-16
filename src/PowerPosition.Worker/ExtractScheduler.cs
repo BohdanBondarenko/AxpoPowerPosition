@@ -38,7 +38,10 @@ public sealed class ExtractScheduler(
         }
 
         // On stop, running extracts may finish; the host stops waiting after its shutdown timeout (30 s by default).
+        // If the host gives up waiting, the second line is missing from the log.
+        logger.LogInformation("Stopping; waiting for {Count} running extracts", running.Count(task => !task.IsCompleted));
         await Task.WhenAll(running);
+        logger.LogInformation("All extracts finished");
     }
 
     private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset nextExtractDue)

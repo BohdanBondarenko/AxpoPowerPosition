@@ -76,6 +76,17 @@ public sealed class PositionExtractorTests
     }
 
     [Fact]
+    public async Task Retries_when_the_source_does_not_answer()
+    {
+        _source.SetupSequence(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()))
+            .Returns(new TaskCompletionSource<IReadOnlyList<Trade>>().Task)
+            .ReturnsAsync([Trade(TradingDate, 1)]);
+
+        Assert.True(await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5)));
+        _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
     public async Task Gives_up_when_the_next_retry_would_pass_the_next_extract()
     {
         _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("down"));
