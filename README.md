@@ -9,6 +9,7 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 
 - .NET SDK 10
 - Windows. `PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`. Linux is not verified.
+- The app can also run as a Windows service, for example: `sc.exe create PowerPosition binPath= "<path>\PowerPosition.Worker.exe --output D:\Reports"`.
 
 ## Build and test
 
@@ -31,34 +32,37 @@ dotnet run --project src/PowerPosition.Worker -- --output C:\PowerPositions --in
 | Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
 
 - The command line overrides `appsettings.json`.
-- Relative paths resolve against the working directory.
-- Invalid or missing settings stop the app at start, with a clear log message.
+- Relative paths (reports and logs) resolve against the app folder, not the working directory. So the app behaves the same from a shell, a scheduled task or a Windows service.
+- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, and `MaxDelay` below `InitialDelay`.
 
 ## Output
 
 - File name: `PowerPosition_YYYYMMDD_HHMM.csv`. The date and time are the London local time of the scheduled extract.
+- A report is never overwritten. If the name is taken, the file gets a `_2`, `_3`, … suffix. This happens when 01:00–01:59 repeats on the day the clocks go back, after a restart within the same minute, or when the clock is set back.
 - Content: a `Local Time,Volume` header, then one row per period of the trading day. The day starts at 23:00 London time on the previous day.
 - DST days: on the day the clocks go forward there are 23 rows. On the day the clocks go back there are 25 rows, and `01:00` appears twice.
+- Volumes are plain decimals with `.` as the separator and up to 10 decimals, whatever the machine culture.
 
 ## Logs
 
-- Logs go to the console and to `logs/power-position-YYYYMMDD.log`. A new file starts each day, and 30 files are kept.
+- Logs always go to the console. They also go to `logs/power-position-YYYYMMDD.log` in the app folder; a new file starts each day, and 30 files are kept.
 - Each extract writes one line with:
-  - its scheduled time;
+  - its scheduled time, in London time like the file name;
   - the trading date;
   - the number of trades;
   - the attempt number;
   - how long it took;
   - the file path.
 - A failed attempt is logged as a warning. An extract that gives up is logged as an error.
-- The format comes from the `Serilog` section of `appsettings.json`.
+- The file log format comes from the `Serilog` section of `appsettings.json`.
 
 ## Reliability
 
 - `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s.
 - An extract gives up only when its next retry would pass the next scheduled extract.
 - Extracts run independently. A slow or failing extract does not delay the next one.
-- Extracts missed while the app was not running are not created later.
+- On stop, running extracts are allowed to finish within the host shutdown timeout (30 s).
+- Extracts missed while the app was not running (or the machine was asleep) are not created later.
 
 ## Manual checks
 
