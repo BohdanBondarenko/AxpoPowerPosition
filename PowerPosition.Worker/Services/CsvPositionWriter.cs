@@ -1,10 +1,16 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Options;
-using PowerPosition.Core.Abstractions;
-using PowerPosition.Core.Domain;
+using PowerPosition.Worker.Configuration;
+using PowerPosition.Worker.Domain;
 
-namespace PowerPosition.Worker;
+namespace PowerPosition.Worker.Services;
+
+public interface IPositionWriter
+{
+    /// <returns>Where the position was written, for logging.</returns>
+    Task<string> WriteAsync(DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> position, CancellationToken cancellationToken);
+}
 
 public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPositionWriter
 {
@@ -67,8 +73,10 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         return csv.ToString();
     }
 
-    // Fixed-point with up to 10 decimals: no exponent (1E-14), no float noise (0.30000000000000004)
-    // and no "-0" when volumes cancel out. Adding 0.0 turns -0.0 into 0.0.
-    internal static string FormatVolume(double volume) =>
-        (Math.Round(volume, 10) + 0.0).ToString("0.##########", CultureInfo.InvariantCulture);
+    // Plain decimal with up to 10 fractional digits: no exponent, no float noise, and no "-0".
+    internal static string FormatVolume(decimal volume)
+    {
+        var rounded = Math.Round(volume, 10);
+        return (rounded == 0m ? 0m : rounded).ToString("0.##########", CultureInfo.InvariantCulture);
+    }
 }

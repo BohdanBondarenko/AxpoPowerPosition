@@ -5,13 +5,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PowerPosition.Core\PowerPosition.Core.csproj" />
-    <ProjectReference Include="..\..\src\PowerPosition.Worker\PowerPosition.Worker.csproj" />
+    <ProjectReference Include="..\PowerPosition.Worker\PowerPosition.Worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="PowerService">
-      <HintPath>..\..\lib\PowerService.dll</HintPath>
+      <HintPath>..\lib\PowerService.dll</HintPath>
     </Reference>
   </ItemGroup>
 

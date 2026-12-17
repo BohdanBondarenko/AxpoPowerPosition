@@ -2,10 +2,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
-using PowerPosition.Core;
-using PowerPosition.Core.Abstractions;
-using PowerPosition.Core.Domain;
-using PowerPosition.Worker;
+using PowerPosition.Worker.Configuration;
+using PowerPosition.Worker.Domain;
+using PowerPosition.Worker.Services;
 
 namespace PowerPosition.Tests;
 
@@ -82,7 +81,7 @@ public sealed class ExtractSchedulerTests
         await WaitUntil(() => _writer.Invocations.Count == 1);
         _time.Advance(Interval);
         await WaitUntil(() => _written.Count == 1);
-        await _scheduler.StopAsync(new CancellationToken(canceled: true)); // first extract is still retrying
+        await _scheduler.StopAsync(CancellationToken.None);
 
         Assert.Equal([Start + Interval], _written);
     }
@@ -103,6 +102,23 @@ public sealed class ExtractSchedulerTests
         await stop;
 
         Assert.Equal([Start], _written);
+    }
+
+    [Fact]
+    public async Task Stop_cancels_retrying_extracts_immediately()
+    {
+        _source.Setup(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("service down"));
+
+        await _scheduler.StartAsync(CancellationToken.None);
+        await WaitUntil(() => _source.Invocations.Count == 1);
+
+        await _scheduler.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(1));
+        var callsAtStop = _source.Invocations.Count;
+
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await Task.Delay(50);
+        Assert.Equal(callsAtStop, _source.Invocations.Count);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

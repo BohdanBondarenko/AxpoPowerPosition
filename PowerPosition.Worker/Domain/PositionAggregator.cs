@@ -1,14 +1,17 @@
-namespace PowerPosition.Core.Domain;
+namespace PowerPosition.Worker.Domain;
 
 public static class PositionAggregator
 {
+    // Safe upper bound slightly below decimal.MaxValue (~7.92e28) so converting double -> decimal never overflows.
+    private const double MaxDecimalVolume = 7.9e28;
+
     /// <summary>
-    /// Sums volumes per period across all trades. Returns one row per period of the day,
-    /// with 0 for periods no trade covers.
+    /// Sums volumes per period across all trades using exact decimal arithmetic.
+    /// Returns one row per period of the day, with 0 for periods no trade covers.
     /// </summary>
     public static IReadOnlyList<HourlyPosition> Aggregate(DateOnly tradingDate, IEnumerable<Trade> trades)
     {
-        var volumes = new double[TradingDay.PeriodCount(tradingDate)];
+        var volumes = new decimal[TradingDay.PeriodCount(tradingDate)];
 
         foreach (var trade in trades)
         {
@@ -20,10 +23,10 @@ public static class PositionAggregator
                 if (period.Period < 1 || period.Period > volumes.Length)
                     throw new ArgumentException($"Period {period.Period} is outside the {volumes.Length} periods of {tradingDate}.", nameof(trades));
 
-                if (!double.IsFinite(period.Volume))
-                    throw new ArgumentException($"Volume {period.Volume} of period {period.Period} is not a number.", nameof(trades));
+                if (!double.IsFinite(period.Volume) || Math.Abs(period.Volume) > MaxDecimalVolume)
+                    throw new ArgumentException($"Volume {period.Volume} of period {period.Period} is not a valid finite number.", nameof(trades));
 
-                volumes[period.Period - 1] += period.Volume;
+                volumes[period.Period - 1] += (decimal)period.Volume;
             }
         }
 

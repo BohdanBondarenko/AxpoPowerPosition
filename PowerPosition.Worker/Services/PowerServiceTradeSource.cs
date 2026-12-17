@@ -1,8 +1,12 @@
 using Axpo;
-using PowerPosition.Core.Abstractions;
-using PowerPosition.Core.Domain;
+using PowerPosition.Worker.Domain;
 
-namespace PowerPosition.Worker;
+namespace PowerPosition.Worker.Services;
+
+public interface ITradeSource
+{
+    Task<IReadOnlyList<Trade>> GetTradesAsync(DateOnly tradingDate, CancellationToken cancellationToken);
+}
 
 /// <summary>Adapter from the trading system's PowerService.dll to <see cref="ITradeSource"/>.</summary>
 public sealed class PowerServiceTradeSource : ITradeSource
@@ -13,7 +17,7 @@ public sealed class PowerServiceTradeSource : ITradeSource
         // System.Random, so a shared instance is unsafe when extracts overlap (see ExtractScheduler).
         var service = new PowerService();
 
-        // PowerService takes no CancellationToken; WaitAsync stops waiting on shutdown.
+        // PowerService.dll takes no CancellationToken; WaitAsync honours cancellation if requested.
         var trades = await service.GetTradesAsync(tradingDate.ToDateTime(TimeOnly.MinValue)).WaitAsync(cancellationToken);
         return trades.Select(ToTrade).ToList();
     }

@@ -1,7 +1,8 @@
 using System.Globalization;
 using Microsoft.Extensions.Options;
-using PowerPosition.Core.Domain;
-using PowerPosition.Worker;
+using PowerPosition.Worker.Configuration;
+using PowerPosition.Worker.Domain;
+using PowerPosition.Worker.Services;
 
 namespace PowerPosition.Tests;
 
@@ -69,8 +70,8 @@ public sealed class CsvPositionWriterTests : IDisposable
         {
             var csv = CsvPositionWriter.Format(
             [
-                new HourlyPosition(new DateTimeOffset(2026, 12, 15, 23, 0, 0, TimeSpan.Zero), 1234567.5),
-                new HourlyPosition(new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero), -20.25),
+                new HourlyPosition(new DateTimeOffset(2026, 12, 15, 23, 0, 0, TimeSpan.Zero), 1234567.5m),
+                new HourlyPosition(new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero), -20.25m),
             ]);
 
             Assert.Equal("Local Time,Volume\r\n23:00,1234567.5\r\n00:00,-20.25\r\n", csv);
@@ -82,24 +83,24 @@ public sealed class CsvPositionWriterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0.1 + 0.2, "0.3")] // float noise
-    [InlineData(-2.842170943040401E-14, "0")] // would print in scientific notation
-    [InlineData(-0.0, "0")]
-    [InlineData(1E15, "1000000000000000")]
-    [InlineData(5797.806536149493, "5797.8065361495")] // rounded to 10 decimals
-    [InlineData(-80, "-80")]
-    public void Formats_volumes_as_plain_decimals(double volume, string expected) =>
-        Assert.Equal(expected, CsvPositionWriter.FormatVolume(volume));
+    [InlineData("0.3000", "0.3")]
+    [InlineData("-0.00000000001", "0")] // rounds to zero without "-0"
+    [InlineData("-0.0", "0")]
+    [InlineData("1000000000000000", "1000000000000000")]
+    [InlineData("5797.806536149493", "5797.8065361495")] // rounded to 10 decimals
+    [InlineData("-80", "-80")]
+    public void Formats_volumes_as_plain_decimals(string volume, string expected) =>
+        Assert.Equal(expected, CsvPositionWriter.FormatVolume(decimal.Parse(volume, CultureInfo.InvariantCulture)));
 
     [Fact]
     public async Task Never_overwrites_an_existing_report()
     {
         var extractTime = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
-        var row = new HourlyPosition(extractTime, 1);
+        var row = new HourlyPosition(extractTime, 1m);
 
         var first = await _writer.WriteAsync(extractTime, [row], CancellationToken.None);
-        var second = await _writer.WriteAsync(extractTime, [row with { Volume = 2 }], CancellationToken.None);
-        var third = await _writer.WriteAsync(extractTime, [row with { Volume = 3 }], CancellationToken.None);
+        var second = await _writer.WriteAsync(extractTime, [row with { Volume = 2m }], CancellationToken.None);
+        var third = await _writer.WriteAsync(extractTime, [row with { Volume = 3m }], CancellationToken.None);
 
         Assert.EndsWith(",1", (await File.ReadAllLinesAsync(first))[1]);
         Assert.EndsWith("_1000_2.csv", second);

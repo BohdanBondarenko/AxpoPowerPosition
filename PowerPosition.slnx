@@ -1,9 +1,4 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/PowerPosition.Core/PowerPosition.Core.csproj" />
-    <Project Path="src/PowerPosition.Worker/PowerPosition.Worker.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/PowerPosition.Tests/PowerPosition.Tests.csproj" />
-  </Folder>
+  <Project Path="PowerPosition.Worker/PowerPosition.Worker.csproj" />
+  <Project Path="PowerPosition.Tests/PowerPosition.Tests.csproj" />
 </Solution>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using PowerPosition.Worker;
+using PowerPosition.Worker.Configuration;
 
 namespace PowerPosition.Tests;
 
@@ -54,6 +55,21 @@ public sealed class HostConfigurationTests : IDisposable
         var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
         Assert.Contains("InitialDelay", error.Message);
+    }
+
+    [Fact]
+    public async Task Fails_on_start_when_MaxDelay_is_less_than_InitialDelay()
+    {
+        using var host = BuildHost(new()
+        {
+            ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "5",
+            ["Retry:InitialDelay"] = "00:00:05",
+            ["Retry:MaxDelay"] = "00:00:01",
+        });
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("MaxDelay", error.Message);
     }
 
     [Fact]

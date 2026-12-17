@@ -2,9 +2,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
-using PowerPosition.Core;
-using PowerPosition.Core.Abstractions;
-using PowerPosition.Core.Domain;
+using PowerPosition.Worker.Configuration;
+using PowerPosition.Worker.Domain;
+using PowerPosition.Worker.Services;
 
 namespace PowerPosition.Tests;
 
@@ -36,7 +36,7 @@ public sealed class PositionExtractorTests
 
         Assert.True(written);
         _writer.Verify(w => w.WriteAsync(ExtractTime,
-            It.Is<IReadOnlyList<HourlyPosition>>(p => p.Count == 24 && p.All(row => row.Volume == 15)),
+            It.Is<IReadOnlyList<HourlyPosition>>(p => p.Count == 24 && p.All(row => row.Volume == 15m)),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -134,6 +134,21 @@ public sealed class PositionExtractorTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _extractor.RunAsync(ExtractTime, ExtractTime.AddMinutes(5), cancel.Token));
 
+        _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Stops_retrying_immediately_when_cancelled_during_backoff()
+    {
+        using var cancel = new CancellationTokenSource();
+        _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("down"));
+
+        var run = _extractor.RunAsync(ExtractTime, ExtractTime.AddMinutes(5), cancel.Token);
+        await Task.Delay(50); // now sleeping in retry backoff
+        cancel.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Once);
     }
 

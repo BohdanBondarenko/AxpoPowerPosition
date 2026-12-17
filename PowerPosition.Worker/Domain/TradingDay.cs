@@ -1,4 +1,6 @@
-namespace PowerPosition.Core.Domain;
+using System.Globalization;
+
+namespace PowerPosition.Worker.Domain;
 
 /// <summary>
 /// Calendar rules of the power trading day: it starts at 23:00 Europe/London on the previous day,
@@ -31,6 +33,9 @@ public static class TradingDay
         // Step in UTC: adding hours to a local time would be wrong across a DST change.
         return TimeZoneInfo.ConvertTime(Start(tradingDate).AddHours(period - 1), London);
     }
+
+    public static string FormatLondon(DateTimeOffset time) =>
+        TimeZoneInfo.ConvertTime(time, London).ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
 
     // 23:00 is never skipped or repeated in London (clocks change at 01:00 UTC), so the offset is unambiguous.
     private static DateTimeOffset Start(DateOnly tradingDate)

@@ -1,4 +1,4 @@
-using PowerPosition.Core.Domain;
+using PowerPosition.Worker.Domain;
 
 namespace PowerPosition.Tests;
 

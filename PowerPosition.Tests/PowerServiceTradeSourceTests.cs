@@ -1,6 +1,6 @@
 using Axpo;
-using PowerPosition.Core.Domain;
-using PowerPosition.Worker;
+using PowerPosition.Worker.Domain;
+using PowerPosition.Worker.Services;
 
 namespace PowerPosition.Tests;
 

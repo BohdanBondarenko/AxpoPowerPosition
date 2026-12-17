@@ -1,7 +1,8 @@
 using Microsoft.Extensions.Options;
-using PowerPosition.Core;
+using PowerPosition.Worker.Configuration;
+using PowerPosition.Worker.Domain;
 
-namespace PowerPosition.Worker;
+namespace PowerPosition.Worker.Services;
 
 /// <summary>
 /// Runs an extract on start and then every <see cref="ExtractOptions.IntervalMinutes"/>.
@@ -29,7 +30,7 @@ public sealed class ExtractScheduler(
                 var extractTime = timeProvider.GetUtcNow();
                 running.RemoveAll(task => task.IsCompleted);
                 // R7: not awaited, so a slow or retrying extract never delays or skips the next one.
-                running.Add(RunExtractAsync(extractTime, nextExtractDue: extractTime + interval));
+                running.Add(RunExtractAsync(extractTime, nextExtractDue: extractTime + interval, stoppingToken));
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -37,23 +38,26 @@ public sealed class ExtractScheduler(
         {
         }
 
-        // On stop, running extracts may finish; the host stops waiting after its shutdown timeout (30 s by default).
-        // If the host gives up waiting, the second line is missing from the log.
+        // On stop, in-flight attempts may finish while retrying extracts stop immediately.
         logger.LogInformation("Stopping; waiting for {Count} running extracts", running.Count(task => !task.IsCompleted));
         await Task.WhenAll(running);
         logger.LogInformation("All extracts finished");
     }
 
-    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset nextExtractDue)
+    private async Task RunExtractAsync(DateTimeOffset extractTime, DateTimeOffset nextExtractDue, CancellationToken stoppingToken)
     {
         await Task.Yield(); // let the loop go back to the timer at once
         try
         {
-            await extractor.RunAsync(extractTime, nextExtractDue, CancellationToken.None);
+            await extractor.RunAsync(extractTime, nextExtractDue, stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            logger.LogInformation("Extract scheduled at {ExtractTime} stopped retrying on shutdown", TradingDay.FormatLondon(extractTime));
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Extract scheduled at {ExtractTime} failed unexpectedly", extractTime);
+            logger.LogError(ex, "Extract scheduled at {ExtractTime} failed unexpectedly", TradingDay.FormatLondon(extractTime));
         }
     }
 }

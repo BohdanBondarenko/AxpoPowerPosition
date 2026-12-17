@@ -26,14 +26,14 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | # | Topic | Decision | Status |
 |---|---|---|---|
 | D1 | Hosting | .NET Worker Service: Generic Host + `BackgroundService` + `PeriodicTimer`. No Quartz/Hangfire. Config file and command line come from the host for free (R5, R6). | Default |
-| D2 | Solution structure | Three projects: `PowerPosition.Core`, `PowerPosition.Worker`, `PowerPosition.Tests` (see below). | Agreed |
+| D2 | Solution structure | Two projects at the root: `PowerPosition.Worker` (organized into `Configuration/`, `Domain/`, `Services/`) and `PowerPosition.Tests`. Keeps everything easy to navigate without multi-project hopping. | Agreed |
 | D3 | Trading date passed to `GetTrades` | The trading day that contains the extract time: local time ≥ 23:00 → tomorrow's date, otherwise today's. | Default |
 | D4 | DST days | Write the real local time of each period: 25 rows with `01:00` twice in October, 23 rows without `01:00` in March. Computed via UTC: period n starts at (23:00 London on the previous day, in UTC) + (n−1) h, converted back to London time. | Default |
 | D5 | Time in the file name | The scheduled tick time, not the moment the file is written. The trading date is fixed at tick time too. Files are written to a temp file and then renamed (atomic). A report is never overwritten: a name clash (repeated hour on the clocks-back day, restart in the same minute, clock set back) gets a `_2`, `_3` suffix. | Default |
 | D6 | Overlapping extracts | The scheduler does not await an extract before the next tick. Each extract is independent: own tick time, own `PowerService`, own data, own file name. No locks are needed because the shared singletons are stateless. On shutdown the scheduler waits for running extracts; the host stops waiting after its shutdown timeout (30 s). | Agreed |
 | D7 | Process restart | Extracts missed while the process was down are not caught up. An extract runs on start (R8). | Default |
 | D8 | Logging | Serilog: console + rolling file. Set up in one place in `Program.cs`, before the host, so start-up errors are logged too. Each extract logs tick time (London), trading date, attempt, trade count, duration, file path. | Default |
-| D9 | Volume format | Fixed-point with up to 10 decimals (no exponent, no float noise, no `-0`); `InvariantCulture`; comma separator; header `Local Time,Volume`. NaN or infinite volumes are rejected. | Default |
+| D9 | Volume format | Aggregated in `decimal` (avoids floating-point drift across many trades) and formatted as fixed-point with up to 10 decimals (no exponent, no `-0`); `InvariantCulture`; comma separator; header `Local Time,Volume`. NaN, infinite, or out-of-range volumes are rejected. | Default |
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
 | D12 | Source control | Git, small commits with meaningful messages. Publish to GitHub only after explicit approval. | Default |
@@ -71,31 +71,27 @@ In the code this limit is called `nextExtractDue` (`PositionExtractor.RunAsync`)
 AxpoPowerPosition/
 ├─ lib/PowerService.dll
 ├─ docs/challenge.md, docs/design-decisions.md
-├─ src/
-│  ├─ PowerPosition.Core/            no reference to PowerService.dll, files or the host
-│  │  ├─ Domain/
-│  │  │  ├─ Trade.cs                 trade: date + (period, volume) list
-│  │  │  ├─ HourlyPosition.cs        report row: local time + volume
-│  │  │  ├─ TradingDay.cs            trading date for a moment + local time of each period
-│  │  │  └─ PositionAggregator.cs    sum volumes per period
-│  │  ├─ Abstractions/
-│  │  │  ├─ ITradeSource.cs
-│  │  │  └─ IPositionWriter.cs
-│  │  ├─ PositionExtractor.cs        one extract: date → trades (with retries) → aggregate → write
-│  │  └─ RetryOptions.cs
-│  └─ PowerPosition.Worker/
-│     ├─ Program.cs                  working folder, Serilog, host
-│     ├─ ServiceCollectionExtensions.cs  options validation and DI registration
-│     ├─ appsettings.json
-│     ├─ ExtractOptions.cs           output folder, interval; validated on start
-│     ├─ OutputFolderValidator.cs    output folder can be created and written
+├─ PowerPosition.Worker/
+│  ├─ Program.cs                     working folder, Serilog, host
+│  ├─ ServiceCollectionExtensions.cs options validation and DI registration
+│  ├─ appsettings.json
+│  ├─ Configuration/
+│  │  ├─ ExtractOptions.cs           output folder, interval; validated on start
+│  │  ├─ RetryOptions.cs             backoff pauses and attempt timeout; MaxDelay >= InitialDelay
+│  │  └─ OutputFolderValidator.cs    output folder can be created and written
+│  ├─ Domain/                        pure business rules (no PowerService.dll, files or host)
+│  │  ├─ Models.cs                   Trade, TradePeriod, HourlyPosition
+│  │  ├─ TradingDay.cs               trading date for a moment + local time of each period
+│  │  └─ PositionAggregator.cs       exact decimal sum per period
+│  └─ Services/
 │     ├─ ExtractScheduler.cs         BackgroundService: run on start, then every X minutes
-│     ├─ PowerServiceTradeSource.cs  adapter over PowerService.dll
-│     └─ CsvPositionWriter.cs        file name, CSV format, atomic write
-└─ tests/PowerPosition.Tests/
+│     ├─ PositionExtractor.cs        one extract: date → trades (with retries) → aggregate → write
+│     ├─ PowerServiceTradeSource.cs  ITradeSource + adapter over PowerService.dll
+│     └─ CsvPositionWriter.cs        IPositionWriter + file name, CSV format, atomic write
+└─ PowerPosition.Tests/
 ```
 
-Why Core is separate from Worker: the compiler keeps business rules (dates, DST, aggregation, retries) free of PowerService.dll, the file system and the host. Those rules are then tested fast with exact numbers. The cost is one extra project and a small mapping from `PowerTrade` to `Trade`.
+Why a single Worker project with folders: for ~500 lines of code, keeping `Domain/`, `Configuration/`, and `Services/` in one project avoids bouncing across projects while still keeping business rules clean and fast to test.
 
 ## Known limits
 
@@ -119,15 +115,10 @@ An independent review against the challenge found issues. These are fixed:
 - logs mixing time zones;
 - a log file locked by a second instance.
 
-## Simplification
+## Simplification & hardening
 
-A later pass removed code that the challenge does not ask for, to keep the extract flow easy to follow:
-- short `--output` / `--interval` switches: the host already reads `--Extract:OutputFolder=…` (R5, R6);
-- the scheduler's own abort token on shutdown: the host shutdown timeout does the same job;
-- orphan temp file cleanup;
-- the time-zone fallback;
-- logging settings in `appsettings.json`: all logging is in `Program.cs`;
-- Windows service hosting;
-- the `MaxDelay >= InitialDelay` rule (the range check stays: a zero pause would hammer the trading system).
-
-`PositionExtractor.RunAsync` now shows the extract steps in three lines; the retry rule (R7) is in `RetryUntilAsync`.
+- Consolidated `PowerPosition.Core` and `PowerPosition.Worker` into a single root-level `PowerPosition.Worker` project with `Configuration/`, `Domain/`, and `Services/` folders (and `PowerPosition.Tests` at the root).
+- Flattened `PositionExtractor.RunAsync` to a top-to-bottom retry loop calling `ExtractOnceAsync`.
+- Passed `stoppingToken` so shutdown cancels waiting retries immediately while letting an active fetch/write attempt finish cleanly.
+- Switched volume accumulation in `PositionAggregator` to `decimal` to eliminate floating-point drift across large trade counts.
+- Validated `MaxDelay >= InitialDelay` in `RetryOptions`.

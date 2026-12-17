@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-namespace PowerPosition.Worker;
+namespace PowerPosition.Worker.Configuration;
 
 /// <summary>
 /// Fails start-up when the report folder cannot be created or written, instead of

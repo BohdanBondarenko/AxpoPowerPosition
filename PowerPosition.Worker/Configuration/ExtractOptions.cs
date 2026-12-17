@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace PowerPosition.Worker;
+namespace PowerPosition.Worker.Configuration;
 
 public sealed class ExtractOptions
 {
