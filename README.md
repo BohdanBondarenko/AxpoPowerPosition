@@ -26,7 +26,7 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 ## Requirements
 
 - .NET SDK 10
-- Windows. `PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`. Linux is not verified.
+- Windows, or Linux/macOS with ICU and tzdata installed (`PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`; verified on Windows).
 
 ## Build and test
 

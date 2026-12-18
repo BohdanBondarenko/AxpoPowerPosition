@@ -18,7 +18,7 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | Every call returns new random data: 1–19 trades, volumes 0–1000 | Tests must not depend on the real service |
 | Period count follows Europe/London DST: 23 on 2026-03-29, 25 on 2026-10-25, else 24. Only the date part of the argument is used | Local times must come from real time-zone conversion, not "23:00 + n hours" |
 | One unsynchronised `System.Random` per `PowerService` instance | One instance must not be used by overlapping extracts |
-| Uses the Windows time-zone id `GMT Standard Time` | Runs on Windows; Linux not verified |
+| Uses the Windows time-zone id `GMT Standard Time` | Resolves on Windows and on Linux/macOS with ICU + tzdata; minimal no-ICU Linux containers fail in `PowerService.dll` |
 | `SERVICE_MODE` env var: `Test` gives 2 deterministic trades (volume = period number), `Error` makes every call throw | Useful for manual checks |
 
 ## Decisions
@@ -97,10 +97,10 @@ Why a single Worker project with folders: for ~500 lines of code, keeping `Domai
 
 - Missed extracts during downtime are not recovered (D7).
 - If every retry fails until the next tick, that extract has no file; the failure is logged as an error.
-- Not verified on Linux (PowerService.dll uses a Windows time-zone id).
+- `PowerService.dll` looks up the Windows time-zone id `GMT Standard Time`, which requires ICU + tzdata on Linux/macOS (not verified on Linux).
 - After sleep or hibernation the timer does not catch up the ticks it missed (same as D7).
 - D3 is one reading of "day-ahead": until 23:00 the report is for today's trading day. If reviewers expect tomorrow's date at all times, only `TradingDay.For` changes.
-- The London time zone uses the Windows id `GMT Standard Time`, like PowerService.dll; it resolves with or without ICU.
+- `TradingDay.London` prefers IANA `Europe/London` and falls back to `GMT Standard Time`, so domain logic and unit tests work with or without ICU on Windows, Linux, and macOS.
 - A temp file left by a process killed mid-write stays in the output folder (it ends in `.tmp`, so `*.csv` readers ignore it).
 
 ## Review follow-up
@@ -109,7 +109,7 @@ An independent review against the challenge found issues. These are fixed:
 - report overwrite on the clocks-back day;
 - silent logs when started from another folder;
 - no early check of the output folder;
-- the time-zone lookup without ICU (now a single Windows id);
+- the time-zone lookup without ICU (`Europe/London` with `GMT Standard Time` fallback);
 - extracts cancelled on shutdown;
 - scientific notation and `-0` in volumes;
 - logs mixing time zones;

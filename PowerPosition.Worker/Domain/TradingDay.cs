@@ -6,8 +6,11 @@ public static class TradingDay
 {
     private const int StartHour = 23;
 
-    // Windows id of Europe/London: PowerService.dll uses it too, and it resolves even without ICU.
-    public static readonly TimeZoneInfo London = TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
+    // Prefer IANA Europe/London; fall back to Windows ID when ICU is unavailable.
+    public static readonly TimeZoneInfo London =
+        TimeZoneInfo.TryFindSystemTimeZoneById("Europe/London", out var london)
+            ? london
+            : TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
 
     public static DateOnly For(DateTimeOffset moment)
     {
