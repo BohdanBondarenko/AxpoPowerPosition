@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 408" width="1000" height="408" role="img" aria-labelledby="title desc">
+  <title id="title">CsvPositionWriter Atomic Temp-File and Versioned Rename Flow</title>
+  <desc id="desc">CsvPositionWriter writes formatted CSV rows to a unique GUID temp file in the output folder, atomically renames it to PowerPosition_YYYYMMDD_HHMM.csv without overwriting, appends _2, _3 up to _10 on same-minute collisions, and runs best-effort temp-file cleanup in finally without masking errors.</desc>
+  <style>
+    svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .canvas { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1; }
+    .title { fill: #0f172a; font-size: 15px; font-weight: 700; }
+    .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.25; }
+    .store { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.25; }
+    .c-gray rect { fill: #f1f5f9; stroke: #cbd5e1; stroke-width: 1; }
+    .c-teal rect { fill: #f0fdfa; stroke: #0d9488; stroke-width: 1.25; }
+    .c-red rect { fill: #fef2f2; stroke: #dc2626; stroke-width: 1.25; }
+    .th { fill: #0f172a; font-size: 13px; font-weight: 600; }
+    .th-sm { fill: #0f172a; font-size: 12px; font-weight: 600; }
+    .ts { fill: #475569; font-size: 12px; }
+    .danger { fill: #dc2626; }
+    .arr { stroke: #64748b; stroke-width: 1.5; fill: none; }
+    .arr-danger { stroke: #dc2626; stroke-width: 1.5; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect class="canvas" x="1" y="1" width="998" height="406" rx="10"/>
+  <text class="title" x="18" y="25">CsvPositionWriter — Atomic Temp-File &amp; Versioned Rename Flow</text>
+
+  <!-- Right-side Output Folder Container -->
+  <rect class="store" x="720" y="38" width="264" height="298" rx="10"/>
+  <text class="th" x="852" y="57" text-anchor="middle" dominant-baseline="central">Output Folder (No Overwrite)</text>
+
+  <g class="c-gray">
+    <rect x="732" y="72" width="240" height="50" rx="6"/>
+    <text class="th-sm" x="852" y="90" text-anchor="middle" dominant-baseline="central">PowerPosition_20261025_0130.csv</text>
+    <text class="ts" x="852" y="108" text-anchor="middle" dominant-baseline="central">copy = 1 (normal extract)</text>
+  </g>
+  <g class="c-gray">
+    <rect x="732" y="134" width="240" height="50" rx="6"/>
+    <text class="th-sm" x="852" y="152" text-anchor="middle" dominant-baseline="central">PowerPosition_20261025_0130_2.csv</text>
+    <text class="ts" x="852" y="170" text-anchor="middle" dominant-baseline="central">copy = 2 (DST 01:00 / restart)</text>
+  </g>
+  <g class="c-gray">
+    <rect x="732" y="196" width="240" height="50" rx="6"/>
+    <text class="th-sm" x="852" y="214" text-anchor="middle" dominant-baseline="central">PowerPosition_20261025_0130_3.csv</text>
+    <text class="ts" x="852" y="232" text-anchor="middle" dominant-baseline="central">copy = 3 ... up to _10.csv</text>
+  </g>
+  <g class="c-red">
+    <rect x="732" y="260" width="240" height="62" rx="6"/>
+    <text class="th-sm danger" x="852" y="280" text-anchor="middle" dominant-baseline="central">copy &gt; 10 -&gt; IOException</text>
+    <text class="ts danger" x="852" y="299" text-anchor="middle" dominant-baseline="central">max 10 copies/min exceeded</text>
+  </g>
+
+  <!-- Row 1: Main Atomic Write Pipeline -->
+  <g class="c-teal">
+    <rect x="16" y="48" width="164" height="54" rx="6"/>
+    <text class="th" x="98" y="67" text-anchor="middle" dominant-baseline="central">Extract Result</text>
+    <text class="ts" x="98" y="85" text-anchor="middle" dominant-baseline="central">London time + rows</text>
+  </g>
+  <g>
+    <rect class="box" x="218" y="48" width="194" height="54" rx="6"/>
+    <text class="th" x="315" y="67" text-anchor="middle" dominant-baseline="central">1. Write Temp File</text>
+    <text class="ts" x="315" y="85" text-anchor="middle" dominant-baseline="central">same folder (.guid.tmp)</text>
+  </g>
+  <g>
+    <rect class="box" x="466" y="48" width="186" height="54" rx="6"/>
+    <text class="th" x="559" y="67" text-anchor="middle" dominant-baseline="central">2. Atomic Rename</text>
+    <text class="ts" x="559" y="85" text-anchor="middle" dominant-baseline="central">File.Move(overwrite: false)</text>
+  </g>
+
+  <line x1="180" y1="75" x2="216" y2="75" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="198" y="65" text-anchor="middle">CSV</text>
+  <line x1="412" y1="75" x2="464" y2="75" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="438" y="65" text-anchor="middle">rename</text>
+  <line x1="652" y1="90" x2="730" y2="90" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="691" y="81" text-anchor="middle">copy = 1</text>
+
+  <!-- Temp-file guarantees notes (left column) -->
+  <text class="ts" x="16" y="138">- PowerPosition_..._&lt;guid&gt;.tmp</text>
+  <text class="ts" x="16" y="154">- same NTFS volume -&gt; atomic move</text>
+  <text class="ts" x="16" y="170">- *.csv readers never see partial file</text>
+  <text class="ts" x="16" y="186">- InvariantCulture, plain decimal</text>
+
+  <!-- Row 2: Collision Version Loop -->
+  <g>
+    <rect class="box" x="466" y="158" width="186" height="54" rx="6"/>
+    <text class="th" x="559" y="177" text-anchor="middle" dominant-baseline="central">2b. Name Collision</text>
+    <text class="ts" x="559" y="195" text-anchor="middle" dominant-baseline="central">IOException + File.Exists</text>
+  </g>
+
+  <line x1="559" y1="102" x2="559" y2="156" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="568" y="133">already exists</text>
+
+  <line x1="652" y1="166" x2="730" y2="166" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="691" y="157" text-anchor="middle">try _2</text>
+
+  <path d="M 652 192 H 688 V 221 H 730" class="arr" marker-end="url(#arrow-slate)"/>
+  <text class="ts" x="688" y="238" text-anchor="middle">_3.._10</text>
+
+  <path d="M 559 212 V 291 H 730" class="arr-danger" marker-end="url(#arrow-red)"/>
+  <text class="ts danger" x="644" y="282" text-anchor="middle">&gt; 10 copies</text>
+
+  <!-- Row 3: Cleanup & Failure Propagation -->
+  <g>
+    <rect class="box" x="218" y="266" width="194" height="54" rx="6"/>
+    <text class="th" x="315" y="285" text-anchor="middle" dominant-baseline="central">3. finally: Delete .tmp</text>
+    <text class="ts" x="315" y="303" text-anchor="middle" dominant-baseline="central">best-effort cleanup</text>
+  </g>
+  <g class="c-red">
+    <rect x="16" y="266" width="144" height="54" rx="6"/>
+    <text class="th danger" x="88" y="285" text-anchor="middle" dominant-baseline="central">Retry Loop</text>
+    <text class="ts danger" x="88" y="303" text-anchor="middle" dominant-baseline="central">PositionExtractor</text>
+  </g>
+
+  <line x1="315" y1="102" x2="315" y2="264" class="arr-danger" marker-end="url(#arrow-red)"/>
+  <text class="ts danger" x="324" y="182">write error</text>
+
+  <path d="M 496 212 V 293 H 414" class="arr-danger" marker-end="url(#arrow-red)"/>
+  <text class="ts danger" x="455" y="284" text-anchor="middle">I/O / &gt;10</text>
+
+  <line x1="218" y1="293" x2="162" y2="293" class="arr-danger" marker-end="url(#arrow-red)"/>
+  <text class="ts danger" x="190" y="284" text-anchor="middle">rethrow</text>
+
+  <text class="ts" x="218" y="337">- swallows IO / UnauthorizedAccess</text>
+  <text class="ts" x="218" y="353">- never masks original failure</text>
+
+  <!-- Legend -->
+  <text class="ts" x="18" y="392">Teal: input   |   White: CsvPositionWriter steps   |   Gray: versioned CSV files   |   Red: error &amp; cleanup path</text>
+</svg>

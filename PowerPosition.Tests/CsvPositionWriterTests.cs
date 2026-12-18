@@ -107,4 +107,19 @@ public sealed class CsvPositionWriterTests : IDisposable
         Assert.EndsWith("_1000_3.csv", third);
         Assert.Equal(3, Directory.GetFiles(_folder).Length); // no temp files left behind
     }
+
+    [Fact]
+    public async Task Fails_after_10_duplicate_copies_for_the_same_minute()
+    {
+        var extractTime = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var row = new HourlyPosition(extractTime, 1m);
+
+        for (var i = 0; i < 10; i++)
+            await _writer.WriteAsync(extractTime, [row], CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<IOException>(() => _writer.WriteAsync(extractTime, [row], CancellationToken.None));
+
+        Assert.Contains("10 reports", error.Message);
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
+    }
 }

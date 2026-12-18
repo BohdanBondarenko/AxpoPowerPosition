@@ -55,6 +55,8 @@ dotnet run --project PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPosi
 
 ## Output
 
+![CsvPositionWriter Atomic Temp-File and Versioned Rename Flow](docs/file-writing-flow.svg)
+
 - File name: `PowerPosition_YYYYMMDD_HHMM.csv`. The date and time are the London local time of the scheduled extract.
 - A report is never overwritten. If the name is taken, the file gets a `_2`, `_3`, … suffix. This happens when 01:00–01:59 repeats on the day the clocks go back, after a restart within the same minute, or when the clock is set back.
 - Content: a `Local Time,Volume` header, then one row per period of the trading day. The day starts at 23:00 London time on the previous day.

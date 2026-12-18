@@ -13,7 +13,7 @@ public interface IPositionWriter
 
 public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPositionWriter
 {
-    private const int MaxNameAttempts = 100;
+    private const int MaxDuplicateCopies = 10;
 
     public async Task<string> WriteAsync(DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> position, CancellationToken cancellationToken)
     {
@@ -45,7 +45,7 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
     // Never overwrite: the same local minute repeats on the autumn DST rollback (01:00–01:59) or same-minute restarts.
     private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
     {
-        for (var copy = 1; copy <= MaxNameAttempts; copy++)
+        for (var copy = 1; copy <= MaxDuplicateCopies; copy++)
         {
             var path = Path.Combine(folder, FileName(localExtractTime, copy));
             try
@@ -58,7 +58,7 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
             }
         }
 
-        throw new IOException($"{MaxNameAttempts} reports for {localExtractTime:yyyy-MM-dd HH:mm} already exist in {folder}.");
+        throw new IOException($"{MaxDuplicateCopies} reports for {localExtractTime:yyyy-MM-dd HH:mm} already exist in {folder}.");
     }
 
     internal static string FileName(DateTimeOffset localExtractTime, int copy = 1) =>

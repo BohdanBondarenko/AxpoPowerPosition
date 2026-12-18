@@ -30,14 +30,14 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | D3 | Trading date passed to `GetTrades` | The trading day that contains the extract time: local time ≥ 23:00 → tomorrow's date, otherwise today's. | Default |
 | D4 | DST days | Write the real local time of each period: 25 rows with `01:00` twice in October, 23 rows without `01:00` in March. Computed via UTC: period n starts at (23:00 London on the previous day, in UTC) + (n−1) h, converted back to London time. | Default |
 | D5 | Time in the file name | The scheduled tick time, not the moment the file is written. The trading date is fixed at tick time too. Files are written to a temp file and then renamed (atomic). A report is never overwritten: a name clash (repeated hour on the clocks-back day, restart in the same minute, clock set back) gets a `_2`, `_3` suffix. | Default |
-| D6 | Overlapping extracts | The scheduler does not await an extract before the next tick. Each extract is independent: own tick time, own `PowerService`, own data, own file name. No locks are needed because the shared singletons are stateless. On shutdown the scheduler waits for running extracts; the host stops waiting after its shutdown timeout (30 s). | Agreed |
+| D6 | Overlapping extracts | The scheduler does not await an extract before the next tick. Each extract is independent: own tick time, own `PowerService`, own data, own file name. No locks are needed because the shared singletons are stateless. On shutdown, in-flight attempts finish within the host shutdown timeout (30 s), while extracts waiting to retry stop immediately. | Agreed |
 | D7 | Process restart | Extracts missed while the process was down are not caught up. An extract runs on start (R8). | Default |
 | D8 | Logging | Serilog: console + rolling file. Set up in one place in `Program.cs`, before the host, so start-up errors are logged too. Each extract logs tick time (London), trading date, attempt, trade count, duration, file path. | Default |
 | D9 | Volume format | Aggregated in `decimal` (avoids floating-point drift across many trades) and formatted as fixed-point with up to 10 decimals (no exponent, no `-0`); `InvariantCulture`; comma separator; header `Local Time,Volume`. NaN, infinite, or out-of-range volumes are rejected. | Default |
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
 | D12 | Source control | Git, small commits with meaningful messages. Publish to GitHub only after explicit approval. | Default |
-| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success or the next extract is due (`nextExtractDue`). Then log an error and give up. An attempt waits at most 30 s for the trades, so a hung call is retried too. Plain loop, no Polly. Pauses and the timeout are configurable. See "Why retry until the next extract is due" below. | Agreed |
+| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success, shutdown, or the next extract is due (`nextExtractDue`). Then log an error and give up. An attempt waits at most 30 s for the trades, so a hung call is retried too. Plain loop, no Polly. Pauses and the timeout are configurable. See "Why retry until the next extract is due" below. | Agreed |
 | D14 | Sync or async API | `GetTradesAsync`. | Default |
 | D15 | PowerService lifetime | `new PowerService()` inside `PowerServiceTradeSource` on every call, with a code comment that explains why (shared unsynchronised `Random`). Rejected: DI singleton (unsafe when extracts overlap), singleton + semaphore (serialises extracts), scope per extract (more wiring for the same result). | Agreed |
 | D16 | Test doubles | Moq (4.20.72, a version without SponsorLink) for `ITradeSource` and `IPositionWriter`. | Agreed |
@@ -70,7 +70,7 @@ In the code this limit is called `nextExtractDue` (`PositionExtractor.RunAsync`)
 ```
 AxpoPowerPosition/
 ├─ lib/PowerService.dll
-├─ docs/challenge.md, docs/design-decisions.md
+├─ docs/challenge.md, docs/design-decisions.md, docs/architecture.svg, docs/file-writing-flow.svg
 ├─ PowerPosition.Worker/
 │  ├─ Program.cs                     working folder, Serilog, host
 │  ├─ ServiceCollectionExtensions.cs options validation and DI registration
@@ -122,3 +122,5 @@ An independent review against the challenge found issues. These are fixed:
 - Passed `stoppingToken` so shutdown cancels waiting retries immediately while letting an active fetch/write attempt finish cleanly.
 - Switched volume accumulation in `PositionAggregator` to `decimal` to eliminate floating-point drift across large trade counts.
 - Validated `MaxDelay >= InitialDelay` in `RetryOptions`.
+- Guarded `File.Delete(tempPath)` in `CsvPositionWriter`'s `finally` block so cleanup failures never mask the real write or rename exception.
+- Added SVG diagrams ([architecture.svg](architecture.svg) and [file-writing-flow.svg](file-writing-flow.svg)) to `README.md` and trimmed noisy/requirement-tag comments from code.
