@@ -5,10 +5,6 @@ public static class PositionAggregator
     // Safe upper bound slightly below decimal.MaxValue (~7.92e28) so converting double -> decimal never overflows.
     private const double MaxDecimalVolume = 7.9e28;
 
-    /// <summary>
-    /// Sums volumes per period across all trades using exact decimal arithmetic.
-    /// Returns one row per period of the day, with 0 for periods no trade covers.
-    /// </summary>
     public static IReadOnlyList<HourlyPosition> Aggregate(DateOnly tradingDate, IEnumerable<Trade> trades)
     {
         var volumes = new decimal[TradingDay.PeriodCount(tradingDate)];

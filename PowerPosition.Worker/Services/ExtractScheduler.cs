@@ -4,11 +4,6 @@ using PowerPosition.Worker.Domain;
 
 namespace PowerPosition.Worker.Services;
 
-/// <summary>
-/// Runs an extract on start and then every <see cref="ExtractOptions.IntervalMinutes"/>.
-/// Extracts are started without awaiting them, so a slow or retrying extract never delays the next one.
-/// They share no state (each has its own time, data, PowerService and file), so overlapping is safe.
-/// </summary>
 public sealed class ExtractScheduler(
     PositionExtractor extractor,
     TimeProvider timeProvider,
@@ -21,15 +16,14 @@ public sealed class ExtractScheduler(
         logger.LogInformation("Extracting every {Interval} to {OutputFolder}", interval, Path.GetFullPath(options.Value.OutputFolder));
 
         var running = new List<Task>();
-        // R6: PeriodicTimer keeps a fixed rate, so the time an extract takes does not shift later ticks.
         using var timer = new PeriodicTimer(interval, timeProvider);
         try
         {
-            do // R8: the first extract runs at start, before the first tick
+            do
             {
                 var extractTime = timeProvider.GetUtcNow();
                 running.RemoveAll(task => task.IsCompleted);
-                // R7: not awaited, so a slow or retrying extract never delays or skips the next one.
+                // Fire without awaiting so a slow or retrying extract never delays the next tick.
                 running.Add(RunExtractAsync(extractTime, nextExtractDue: extractTime + interval, stoppingToken));
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -38,7 +32,7 @@ public sealed class ExtractScheduler(
         {
         }
 
-        // On stop, in-flight attempts may finish while retrying extracts stop immediately.
+        // Let in-flight attempts finish; extracts waiting to retry stop immediately via stoppingToken.
         logger.LogInformation("Stopping; waiting for {Count} running extracts", running.Count(task => !task.IsCompleted));
         await Task.WhenAll(running);
         logger.LogInformation("All extracts finished");

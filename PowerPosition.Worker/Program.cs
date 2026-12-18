@@ -6,7 +6,7 @@ using Serilog.Events;
 // appsettings.json is found and relative paths (reports, logs) do not depend on how the app was started.
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
-// R9: console and a daily log file, set up in one place before the host, so start-up errors are logged too.
+// Configure logging before host startup so configuration and validation errors are captured.
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)

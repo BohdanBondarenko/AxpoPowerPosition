@@ -8,7 +8,6 @@ namespace PowerPosition.Worker.Services;
 
 public interface IPositionWriter
 {
-    /// <returns>Where the position was written, for logging.</returns>
     Task<string> WriteAsync(DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> position, CancellationToken cancellationToken);
 }
 
@@ -32,12 +31,18 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         }
         finally
         {
-            File.Delete(tempPath);
+            try
+            {
+                File.Delete(tempPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup; never mask the original write or rename failure.
+            }
         }
     }
 
-    // R7: never overwrite: the same local minute repeats on the clocks-back day (01:00–01:59 twice),
-    // after a restart or when the clock is set back. A later report gets a _2, _3 … suffix.
+    // Never overwrite: the same local minute repeats on the autumn DST rollback (01:00–01:59) or same-minute restarts.
     private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
     {
         for (var copy = 1; copy <= MaxNameAttempts; copy++)
@@ -73,7 +78,7 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         return csv.ToString();
     }
 
-    // Plain decimal with up to 10 fractional digits: no exponent, no float noise, and no "-0".
+    // Plain decimal up to 10 fractional digits; normalise -0 to 0.
     internal static string FormatVolume(decimal volume)
     {
         var rounded = Math.Round(volume, 10);

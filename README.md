@@ -5,19 +5,9 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 - The challenge requirements are in [docs/challenge.md](docs/challenge.md).
 - The design decisions and their reasons are in [docs/design-decisions.md](docs/design-decisions.md).
 
-## How one extract works
+## Architecture and extract workflow
 
-```mermaid
-flowchart LR
-    T["ExtractScheduler<br/>on start, then every X min"] -->|"not awaited"| E["PositionExtractor.RunAsync"]
-    E --> D["TradingDay.For<br/>which trading date"]
-    D --> S["PowerServiceTradeSource<br/>GetTradesAsync"]
-    S --> A["PositionAggregator<br/>sum per hour, London time"]
-    A --> W["CsvPositionWriter<br/>PowerPosition_YYYYMMDD_HHMM.csv"]
-    S -. "fails" .-> R["Retry loop in RunAsync<br/>pause 1 s → 10 s,<br/>until next extract is due"]
-    W -. "fails" .-> R
-    R -. "retry" .-> S
-```
+![PowerPosition.Worker Architecture and Extract Workflow](docs/architecture.svg)
 
 ## Requirements → code
 
@@ -32,8 +22,6 @@ flowchart LR
 | R7 | No scheduled extract may be missed | `ExtractScheduler` (extracts not awaited), `PositionExtractor.RunAsync`, `CsvPositionWriter` (never overwrite) | `ExtractSchedulerTests`, `PositionExtractorTests`, `CsvPositionWriterTests` |
 | R8 | Extract on start, then every interval | `ExtractScheduler.ExecuteAsync` (`do … while`) | `ExtractSchedulerTests` |
 | R9 | Logging good enough for production support | `Program.cs` (console + daily file), log lines in `PositionExtractor` and `ExtractScheduler` | – |
-
-The key lines carry `// R…` comments with the same numbers.
 
 ## Requirements
 

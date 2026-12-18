@@ -2,10 +2,6 @@ using Microsoft.Extensions.Options;
 
 namespace PowerPosition.Worker.Configuration;
 
-/// <summary>
-/// Fails start-up when the report folder cannot be created or written, instead of
-/// failing every extract later with the same error.
-/// </summary>
 public sealed class OutputFolderValidator : IValidateOptions<ExtractOptions>
 {
     public ValidateOptionsResult Validate(string? name, ExtractOptions options)

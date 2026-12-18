@@ -8,7 +8,6 @@ public interface ITradeSource
     Task<IReadOnlyList<Trade>> GetTradesAsync(DateOnly tradingDate, CancellationToken cancellationToken);
 }
 
-/// <summary>Adapter from the trading system's PowerService.dll to <see cref="ITradeSource"/>.</summary>
 public sealed class PowerServiceTradeSource : ITradeSource
 {
     public async Task<IReadOnlyList<Trade>> GetTradesAsync(DateOnly tradingDate, CancellationToken cancellationToken)

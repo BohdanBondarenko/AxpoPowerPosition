@@ -2,10 +2,6 @@ using System.Globalization;
 
 namespace PowerPosition.Worker.Domain;
 
-/// <summary>
-/// Calendar rules of the power trading day: it starts at 23:00 Europe/London on the previous day,
-/// and period 1 is its first hour. On DST change days the day has 23 or 25 periods.
-/// </summary>
 public static class TradingDay
 {
     private const int StartHour = 23;
@@ -13,7 +9,6 @@ public static class TradingDay
     // Windows id of Europe/London: PowerService.dll uses it too, and it resolves even without ICU.
     public static readonly TimeZoneInfo London = TimeZoneInfo.FindSystemTimeZoneById("GMT Standard Time");
 
-    /// <summary>The trading date that contains <paramref name="moment"/>.</summary>
     public static DateOnly For(DateTimeOffset moment)
     {
         var local = TimeZoneInfo.ConvertTime(moment, London);
@@ -24,7 +19,6 @@ public static class TradingDay
     public static int PeriodCount(DateOnly tradingDate) =>
         (int)(Start(tradingDate.AddDays(1)) - Start(tradingDate)).TotalHours;
 
-    /// <summary>Local London start time of a 1-based period.</summary>
     public static DateTimeOffset PeriodStart(DateOnly tradingDate, int period)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);

@@ -83,7 +83,7 @@ public sealed class HostConfigurationTests : IDisposable
     }
 
     [Fact]
-    public void Command_line_overrides_the_config_file() // R5, R6
+    public void Command_line_overrides_the_config_file()
     {
         using var host = BuildHost(
             new() { ["Extract:OutputFolder"] = "from-config", ["Extract:IntervalMinutes"] = "5" },
