@@ -17,7 +17,7 @@ public sealed class PositionExtractor(
         // The trading date is fixed by the scheduled time, so a retry after 23:00 still reports the same day.
         var tradingDate = TradingDay.For(extractTime);
         var localTime = TimeZoneInfo.ConvertTime(extractTime, TradingDay.London);
-        var extractId = string.Create(CultureInfo.InvariantCulture, $"{localTime:HH:mm:ss}#{Guid.NewGuid().ToString("N")[..4]}");
+        var extractId = string.Create(CultureInfo.InvariantCulture, $"[{localTime:HH:mm:ss}#{Guid.NewGuid().ToString("N")[..4]}]");
         using var scope = logger.BeginScope(new Dictionary<string, object>
         {
             // ISO strings in London time, the same clock as the report name; DateTimeOffset would log machine-culture UTC.

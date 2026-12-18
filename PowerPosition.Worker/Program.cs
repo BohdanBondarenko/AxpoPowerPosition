@@ -12,9 +12,9 @@ Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
     .Enrich.FromLogContext()
-    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {ExtractId:l} {Message:lj}{NewLine}{Exception}")
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}]{ExtractId:l} {Message:lj}{NewLine}{Exception}")
     .WriteTo.File("logs/power-position-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30, shared: true,
-        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {ExtractId:l} {Message:lj} {Properties}{NewLine}{Exception}")
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}]{ExtractId:l} {Message:lj} {Properties}{NewLine}{Exception}")
     .CreateLogger();
 
 try

@@ -67,14 +67,9 @@ dotnet run --project PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPosi
 ## Logs
 
 - Logs always go to the console. They also go to `logs/power-position-YYYYMMDD.log` in the app folder; a new file starts each day, and 30 files are kept.
-- Each extract writes one line with:
-  - its scheduled time, in London time like the file name;
-  - the trading date;
-  - the number of trades;
-  - the attempt number;
-  - how long it took;
-  - the file path.
-- A failed attempt is logged as a warning. An extract that gives up is logged as an error.
+- Every log line belonging to an extract is tagged with `[HH:mm:ss#<4-char id>]` right after the log level (e.g. `[WRN][13:45:01#70f1]`) — the scheduled London tick time plus a short correlation ID. This lets production support trace all retries, writer warnings, and the final result of one extract even when ticks overlap or two instances run at the same time.
+- Each completed extract writes one `INF` line with its `ExtractId`, scheduled London time, trading date, trade count, period count, attempt number, duration, and file path.
+- Warnings (`WRN`) are logged for failed attempts (including exception type and retry delay), overlapping extracts, duplicate copy suffixes (`_2`…), and failed temp-file cleanups. An extract that gives up logs an `ERR` with the full exception stack trace.
 - Logging is set up in `Program.cs`.
 
 ## Reliability
