@@ -41,8 +41,8 @@ public sealed class PositionExtractor(
             {
                 if (stoppingToken.IsCancellationRequested)
                 {
-                    logger.LogWarning("Extract attempt {Attempt} failed during shutdown: {Error}; skipping further retries",
-                        attempt, ex.Message);
+                    logger.LogWarning("Extract attempt {Attempt} failed during shutdown ({ErrorType}): {Error}; skipping further retries",
+                        attempt, ex.GetType().Name, ex.Message);
                     return false;
                 }
 
@@ -53,7 +53,8 @@ public sealed class PositionExtractor(
                     return false;
                 }
 
-                logger.LogWarning("Extract attempt {Attempt} failed: {Error}; retrying in {Delay}", attempt, ex.Message, delay);
+                logger.LogWarning("Extract attempt {Attempt} failed ({ErrorType}): {Error}; retrying in {Delay}",
+                    attempt, ex.GetType().Name, ex.Message, delay);
                 await Task.Delay(delay, timeProvider, stoppingToken);
                 delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, options.MaxDelay.Ticks));
             }

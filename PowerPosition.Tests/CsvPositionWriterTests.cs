@@ -1,5 +1,8 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 using PowerPosition.Worker.Configuration;
 using PowerPosition.Worker.Domain;
 using PowerPosition.Worker.Services;
@@ -12,7 +15,9 @@ public sealed class CsvPositionWriterTests : IDisposable
     private readonly CsvPositionWriter _writer;
 
     public CsvPositionWriterTests() =>
-        _writer = new CsvPositionWriter(Options.Create(new ExtractOptions { OutputFolder = _folder, IntervalMinutes = 5 }));
+        _writer = new CsvPositionWriter(
+            Options.Create(new ExtractOptions { OutputFolder = _folder, IntervalMinutes = 5 }),
+            NullLogger<CsvPositionWriter>.Instance);
 
     public void Dispose()
     {
@@ -123,5 +128,28 @@ public sealed class CsvPositionWriterTests : IDisposable
 
         Assert.Contains("10 reports", error.Message);
         Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Logs_warning_only_when_saving_a_duplicate_copy()
+    {
+        var logger = new Mock<ILogger<CsvPositionWriter>>();
+        var writer = new CsvPositionWriter(
+            Options.Create(new ExtractOptions { OutputFolder = _folder, IntervalMinutes = 5 }),
+            logger.Object);
+        var extractTime = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var row = new HourlyPosition(extractTime, 1m);
+
+        await writer.WriteAsync(extractTime, [row], CancellationToken.None);
+        await writer.WriteAsync(extractTime, [row], CancellationToken.None);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("PowerPosition_20261216_1000.csv") && v.ToString()!.Contains("_1000_2.csv")),
+                null,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
     }
 }

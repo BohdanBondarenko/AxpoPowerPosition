@@ -11,7 +11,7 @@ public interface IPositionWriter
     Task<string> WriteAsync(DateTimeOffset extractTime, IReadOnlyList<HourlyPosition> position, CancellationToken cancellationToken);
 }
 
-public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPositionWriter
+public sealed class CsvPositionWriter(IOptions<ExtractOptions> options, ILogger<CsvPositionWriter> logger) : IPositionWriter
 {
     private const int MaxDuplicateCopies = 10;
 
@@ -38,12 +38,13 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Best-effort cleanup; never mask the original write or rename failure.
+                logger.LogWarning(ex, "Could not delete temporary file {TempPath}", tempPath);
             }
         }
     }
 
     // Never overwrite an existing report (e.g., same-minute restart or clock step-back).
-    private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
+    private string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
     {
         for (var copy = 1; copy <= MaxDuplicateCopies; copy++)
         {
@@ -51,6 +52,12 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
             try
             {
                 File.Move(tempPath, path, overwrite: false);
+                if (copy > 1)
+                {
+                    logger.LogWarning("Report {OriginalName} already exists; saved duplicate copy as {Path}",
+                        FileName(localExtractTime, copy: 1), path);
+                }
+
                 return path;
             }
             catch (IOException) when (File.Exists(path))

@@ -23,6 +23,11 @@ public sealed class ExtractScheduler(
             {
                 var extractTime = timeProvider.GetUtcNow();
                 running.RemoveAll(task => task.IsCompleted);
+                if (running.Count > 0)
+                {
+                    logger.LogWarning("Starting extract for {ExtractTime} while {Count} previous extract(s) are still running",
+                        TradingDay.FormatLondon(extractTime), running.Count);
+                }
                 // Fire without awaiting so a slow or retrying extract never delays the next tick.
                 running.Add(RunExtractAsync(extractTime, nextExtractDue: extractTime + interval, stoppingToken));
             }

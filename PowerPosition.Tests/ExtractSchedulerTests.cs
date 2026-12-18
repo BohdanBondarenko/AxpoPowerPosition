@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -119,6 +120,40 @@ public sealed class ExtractSchedulerTests
         _time.Advance(TimeSpan.FromSeconds(30));
         await Task.Delay(50);
         Assert.Equal(callsAtStop, _source.Invocations.Count);
+    }
+
+    [Fact]
+    public async Task Logs_warning_when_extract_overlaps_previous_one()
+    {
+        var firstCall = new TaskCompletionSource<IReadOnlyList<Trade>>();
+        _source.SetupSequence(s => s.GetTradesAsync(It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .Returns(firstCall.Task)
+            .ReturnsAsync([]);
+        var logger = new Mock<ILogger<ExtractScheduler>>();
+        var extractor = new PositionExtractor(_source.Object, _writer.Object, _time,
+            Options.Create(new RetryOptions { AttemptTimeout = 2 * Interval }),
+            NullLogger<PositionExtractor>.Instance);
+        var scheduler = new ExtractScheduler(extractor, _time,
+            Options.Create(new ExtractOptions { OutputFolder = "unused", IntervalMinutes = (int)Interval.TotalMinutes }),
+            logger.Object);
+
+        await scheduler.StartAsync(CancellationToken.None);
+        await WaitUntil(() => _source.Invocations.Count == 1);
+        _time.Advance(Interval);
+        await WaitUntil(() => _written.Count == 1);
+
+        firstCall.SetResult([]);
+        await WaitUntil(() => _written.Count == 2);
+        await scheduler.StopAsync(CancellationToken.None);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, _) => v.ToString()!.Contains("still running")),
+                null,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
     }
 
     private static async Task WaitUntil(Func<bool> condition)
