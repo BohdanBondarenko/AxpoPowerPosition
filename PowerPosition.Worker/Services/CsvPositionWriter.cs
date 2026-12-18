@@ -42,7 +42,7 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         }
     }
 
-    // Never overwrite: the same local minute repeats on the autumn DST rollback (01:00–01:59) or same-minute restarts.
+    // Never overwrite an existing report (e.g., same-minute restart or clock step-back).
     private static string MoveToFreeName(string tempPath, string folder, DateTimeOffset localExtractTime)
     {
         for (var copy = 1; copy <= MaxDuplicateCopies; copy++)
@@ -61,9 +61,18 @@ public sealed class CsvPositionWriter(IOptions<ExtractOptions> options) : IPosit
         throw new IOException($"{MaxDuplicateCopies} reports for {localExtractTime:yyyy-MM-dd HH:mm} already exist in {folder}.");
     }
 
-    internal static string FileName(DateTimeOffset localExtractTime, int copy = 1) =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"PowerPosition_{localExtractTime:yyyyMMdd_HHmm}{(copy > 1 ? $"_{copy}" : "")}.csv");
+    // Second pass of the autumn DST repeated hour (01:00–01:59 GMT) gets "_GMT" so it is
+    // clearly a scheduled post-transition extract rather than a same-minute duplicate (_2, _3).
+    internal static string FileName(DateTimeOffset localExtractTime, int copy = 1)
+    {
+        var dstSuffix = TradingDay.London.IsAmbiguousTime(localExtractTime.DateTime)
+            && !TradingDay.London.IsDaylightSavingTime(localExtractTime)
+            ? "_GMT"
+            : "";
+        var copySuffix = copy > 1 ? $"_{copy}" : "";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"PowerPosition_{localExtractTime:yyyyMMdd_HHmm}{dstSuffix}{copySuffix}.csv");
+    }
 
     internal static string Format(IReadOnlyList<HourlyPosition> position)
     {

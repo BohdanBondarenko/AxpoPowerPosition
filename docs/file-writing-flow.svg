@@ -37,12 +37,12 @@
   <g class="c-gray">
     <rect x="732" y="72" width="240" height="50" rx="6"/>
     <text class="th-sm" x="852" y="90" text-anchor="middle" dominant-baseline="central">PowerPosition_20261025_0130.csv</text>
-    <text class="ts" x="852" y="108" text-anchor="middle" dominant-baseline="central">copy = 1 (normal extract)</text>
+    <text class="ts" x="852" y="108" text-anchor="middle" dominant-baseline="central">normal (or _GMT on 2nd 01:00)</text>
   </g>
   <g class="c-gray">
     <rect x="732" y="134" width="240" height="50" rx="6"/>
     <text class="th-sm" x="852" y="152" text-anchor="middle" dominant-baseline="central">PowerPosition_20261025_0130_2.csv</text>
-    <text class="ts" x="852" y="170" text-anchor="middle" dominant-baseline="central">copy = 2 (DST 01:00 / restart)</text>
+    <text class="ts" x="852" y="170" text-anchor="middle" dominant-baseline="central">copy = 2 (same-minute restart)</text>
   </g>
   <g class="c-gray">
     <rect x="732" y="196" width="240" height="50" rx="6"/>

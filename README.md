@@ -58,7 +58,8 @@ dotnet run --project PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPosi
 ![CsvPositionWriter Atomic Temp-File and Versioned Rename Flow](docs/file-writing-flow.svg)
 
 - File name: `PowerPosition_YYYYMMDD_HHMM.csv`. The date and time are the London local time of the scheduled extract.
-- A report is never overwritten. If the name is taken, the file gets a `_2`, `_3`, … suffix. This happens when 01:00–01:59 repeats on the day the clocks go back, after a restart within the same minute, or when the clock is set back.
+- On the autumn clocks-back day, the repeated `01:00–01:59` GMT hour uses a `_GMT` suffix (`PowerPosition_YYYYMMDD_HHMM_GMT.csv`) to distinguish it clearly from the first `01:00–01:59` BST pass.
+- A report is never overwritten. If the exact target name already exists (e.g., restart within the same minute or clock step-back), the file gets a `_2`, `_3`, … suffix (up to 10 copies).
 - Content: a `Local Time,Volume` header, then one row per period of the trading day. The day starts at 23:00 London time on the previous day.
 - DST days: on the day the clocks go forward there are 23 rows. On the day the clocks go back there are 25 rows, and `01:00` appears twice.
 - Volumes are aggregated in `decimal` and written as plain decimals with `.` as the separator and up to 10 decimals, whatever the machine culture.

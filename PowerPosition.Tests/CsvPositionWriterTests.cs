@@ -35,12 +35,14 @@ public sealed class CsvPositionWriterTests : IDisposable
     [Fact]
     public async Task Keeps_both_reports_of_the_repeated_hour_on_the_clocks_back_day()
     {
-        // 00:30 UTC is 01:30 BST and 01:30 UTC is 01:30 GMT: the same local minute.
+        // 00:30 UTC is 01:30 BST (first pass) and 01:30 UTC is 01:30 GMT (second pass after rollback).
         var first = await _writer.WriteAsync(new DateTimeOffset(2026, 10, 25, 0, 30, 0, TimeSpan.Zero), [], CancellationToken.None);
         var second = await _writer.WriteAsync(new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.Zero), [], CancellationToken.None);
+        var secondRestart = await _writer.WriteAsync(new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.Zero), [], CancellationToken.None);
 
         Assert.Equal("PowerPosition_20261025_0130.csv", Path.GetFileName(first));
-        Assert.Equal("PowerPosition_20261025_0130_2.csv", Path.GetFileName(second));
+        Assert.Equal("PowerPosition_20261025_0130_GMT.csv", Path.GetFileName(second));
+        Assert.Equal("PowerPosition_20261025_0130_GMT_2.csv", Path.GetFileName(secondRestart));
     }
 
     [Fact]

@@ -46,8 +46,8 @@
   </g>
   <g class="c-gray">
     <rect x="820" y="244" width="152" height="58" rx="6"/>
-    <text class="th" x="896" y="264" text-anchor="middle" dominant-baseline="central">Collision copies</text>
-    <text class="ts" x="896" y="283" text-anchor="middle" dominant-baseline="central">_2, _3 (DST 01:00 / restart)</text>
+    <text class="th" x="896" y="264" text-anchor="middle" dominant-baseline="central">DST &amp; duplicates</text>
+    <text class="ts" x="896" y="283" text-anchor="middle" dominant-baseline="central">_GMT (2nd 01:00) / _2.._10</text>
   </g>
   <g class="c-red">
     <rect x="820" y="318" width="152" height="54" rx="6"/>
