@@ -72,6 +72,40 @@ public sealed class HostConfigurationTests : IDisposable
         Assert.Contains("MaxDelay", error.Message);
     }
 
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("1.00:00:01")]
+    public async Task Fails_on_start_when_MaxRetryWindow_is_out_of_range(string maxRetryWindow)
+    {
+        using var host = BuildHost(new()
+        {
+            ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "5",
+            ["Retry:MaxRetryWindow"] = maxRetryWindow,
+        });
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("MaxRetryWindow", error.Message);
+    }
+
+    [Theory]
+    [InlineData("00:00:05", "00:00:02")]
+    [InlineData("00:00:01", "00:00:01")]
+    public async Task Fails_on_start_when_MaxRetryWindow_is_not_greater_than_InitialDelay(string initialDelay, string maxRetryWindow)
+    {
+        using var host = BuildHost(new()
+        {
+            ["Extract:OutputFolder"] = _folder, ["Extract:IntervalMinutes"] = "5",
+            ["Retry:InitialDelay"] = initialDelay,
+            ["Retry:MaxDelay"] = initialDelay,
+            ["Retry:MaxRetryWindow"] = maxRetryWindow,
+        });
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains("MaxRetryWindow", error.Message);
+    }
+
     [Fact]
     public async Task Reports_an_unwritable_output_folder_by_name()
     {

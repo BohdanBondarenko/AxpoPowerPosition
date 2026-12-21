@@ -21,7 +21,7 @@ A .NET 10 worker service that writes the day-ahead power position for traders to
 | R6 | Extract every X minutes (±1 min), X from the command line or a config file | `ExtractScheduler`, `ExtractOptions.IntervalMinutes` | `ExtractSchedulerTests`, `HostConfigurationTests` |
 | R7 | No scheduled extract may be missed | `ExtractScheduler` (extracts not awaited), `PositionExtractor.RunAsync`, `CsvPositionWriter` (never overwrite) | `ExtractSchedulerTests`, `PositionExtractorTests`, `CsvPositionWriterTests` |
 | R8 | Extract on start, then every interval | `ExtractScheduler.ExecuteAsync` (`do … while`) | `ExtractSchedulerTests` |
-| R9 | Logging good enough for production support | `Program.cs` (console + daily file), log lines in `PositionExtractor` and `ExtractScheduler` | – |
+| R9 | Logging good enough for production support | `Program.cs` (console + daily file), `[ExtractId]` & logs in `PositionExtractor`, `ExtractScheduler`, `CsvPositionWriter` | `CsvPositionWriterTests`, `ExtractSchedulerTests` |
 
 ## Requirements
 
@@ -45,13 +45,14 @@ dotnet run --project PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPosi
 |---|---|---|---|
 | Report folder | `--Extract:OutputFolder=<folder>` | `Extract:OutputFolder` | `output` |
 | Interval, minutes (1–1440) | `--Extract:IntervalMinutes=<minutes>` | `Extract:IntervalMinutes` | `5` |
-| First retry pause | – | `Retry:InitialDelay` | `00:00:01` |
-| Longest retry pause | – | `Retry:MaxDelay` | `00:00:10` |
-| Longest wait for trades | – | `Retry:AttemptTimeout` | `00:00:30` |
+| First retry pause | `--Retry:InitialDelay=<hh:mm:ss>` | `Retry:InitialDelay` | `00:00:01` |
+| Longest retry pause | `--Retry:MaxDelay=<hh:mm:ss>` | `Retry:MaxDelay` | `00:00:10` |
+| Longest wait for trades (1 s – 1 h) | `--Retry:AttemptTimeout=<hh:mm:ss>` | `Retry:AttemptTimeout` | `00:01:00` |
+| Max retry window (1 s – 24 h) | `--Retry:MaxRetryWindow=<hh:mm:ss>` | `Retry:MaxRetryWindow` | `00:01:00` |
 
 - The command line overrides `appsettings.json`.
 - Relative paths (reports and logs) resolve against the app folder, not the working directory. So the app behaves the same from a shell or a scheduled task.
-- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, a zero retry pause/timeout, and `MaxDelay < InitialDelay`.
+- Invalid settings stop the app at start, with a clear log message. This includes a missing value, an interval out of range, an output folder that cannot be created or written, a retry pause/timeout/window out of range, `MaxDelay < InitialDelay`, and `MaxRetryWindow <= InitialDelay`.
 
 ## Output
 
@@ -74,8 +75,8 @@ dotnet run --project PowerPosition.Worker -- --Extract:OutputFolder=C:\PowerPosi
 
 ## Reliability
 
-- `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s. A call with no answer after 30 s counts as failed.
-- An extract gives up only when its next retry would pass the next scheduled extract.
+- `PowerService` fails on about 10% of calls. A failed attempt is retried, and the pause doubles from 1 s up to 10 s. A call with no answer after `Retry:AttemptTimeout` (default `1 min`) counts as failed and logs an error/warning instead of hanging silently.
+- An extract gives up when its next retry would pass the earlier of `Retry:MaxRetryWindow` (default `1 min`, keeping reports within the `±1 min` schedule tolerance even on long intervals) or the next scheduled extract.
 - Extracts run independently. A slow or failing extract does not delay the next one.
 - On stop, in-flight attempts are allowed to finish within the host shutdown timeout (30 s), while extracts waiting to retry stop immediately. The log says how many it waits for; if `All extracts finished` does not follow, they were cut off.
 - Extracts missed while the app was not running (or the machine was asleep) are not created later.

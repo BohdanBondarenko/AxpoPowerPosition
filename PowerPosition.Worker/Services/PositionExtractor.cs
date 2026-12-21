@@ -29,8 +29,11 @@ public sealed class PositionExtractor(
         var started = timeProvider.GetTimestamp();
         var options = retryOptions.Value;
         var delay = options.InitialDelay;
+        var retryDeadline = extractTime + options.MaxRetryWindow < nextExtractDue
+            ? extractTime + options.MaxRetryWindow
+            : nextExtractDue;
 
-        // Retry until the next extract is due; after that its newer data replaces this report.
+        // Retry until the earlier of MaxRetryWindow (keeps data timely) or nextExtractDue (newer tick replaces this one).
         for (var attempt = 1; ; attempt++)
         {
             stoppingToken.ThrowIfCancellationRequested();
@@ -49,10 +52,10 @@ public sealed class PositionExtractor(
                     return false;
                 }
 
-                if (timeProvider.GetUtcNow() + delay >= nextExtractDue)
+                if (timeProvider.GetUtcNow() + delay >= retryDeadline)
                 {
-                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because the next extract is due at {NextExtractDue}",
-                        attempt, TradingDay.FormatLondon(nextExtractDue));
+                    logger.LogError(ex, "Extract failed on attempt {Attempt}; giving up because retry deadline {RetryDeadline} was reached",
+                        attempt, TradingDay.FormatLondon(retryDeadline));
                     return false;
                 }
 
@@ -67,8 +70,18 @@ public sealed class PositionExtractor(
     private async Task ExtractOnceAsync(DateTimeOffset extractTime, DateOnly tradingDate, int attempt, long started)
     {
         // Do not cancel an in-flight fetch/write on shutdown so a report already underway can finish cleanly.
-        var trades = await tradeSource.GetTradesAsync(tradingDate, CancellationToken.None)
-            .WaitAsync(retryOptions.Value.AttemptTimeout, timeProvider);
+        var fetchTask = tradeSource.GetTradesAsync(tradingDate, CancellationToken.None);
+        IReadOnlyList<Trade> trades;
+        try
+        {
+            trades = await fetchTask.WaitAsync(retryOptions.Value.AttemptTimeout, timeProvider);
+        }
+        catch (TimeoutException)
+        {
+            // Observe any late exception on the abandoned task so GC never raises UnobservedTaskException.
+            _ = fetchTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            throw;
+        }
         var position = PositionAggregator.Aggregate(tradingDate, trades);
         var path = await positionWriter.WriteAsync(extractTime, position, CancellationToken.None);
 

@@ -156,14 +156,14 @@
 
   <!-- Give-up path into Outputs -->
   <line x1="644" y1="345" x2="806" y2="345" class="arr-danger" marker-end="url(#arrow-red)"/>
-  <text class="ts danger" x="725" y="336" text-anchor="middle">past nextExtractDue</text>
+  <text class="ts danger" x="725" y="336" text-anchor="middle">past retryDeadline</text>
 
   <!-- Lane 3 notes -->
   <text class="ts" x="16" y="389">- new instance/call (unsafe Random)</text>
-  <text class="ts" x="16" y="405">- 0..5 s latency, 30 s AttemptTimeout</text>
+  <text class="ts" x="16" y="405">- 0..5 s latency, 1 m AttemptTimeout</text>
 
   <text class="ts danger" x="454" y="389">- WRN per retry; ERR once on give-up</text>
-  <text class="ts danger" x="454" y="405">- stops at nextExtractDue or shutdown</text>
+  <text class="ts danger" x="454" y="405">- stops at min(nextTick, +1m) or stop</text>
 
   <!-- Legend -->
   <text class="ts" x="18" y="434">Teal: external inputs &amp; PowerService.dll   |   White: Worker services   |   Gray: file outputs   |   Red: failure, retry &amp; stop paths</text>

@@ -78,11 +78,14 @@ public sealed class PositionExtractorTests
     [Fact]
     public async Task Retries_when_the_source_does_not_answer()
     {
+        var extractor = new PositionExtractor(_source.Object, _writer.Object, _time,
+            Options.Create(new RetryOptions { AttemptTimeout = TimeSpan.FromSeconds(1) }),
+            NullLogger<PositionExtractor>.Instance);
         _source.SetupSequence(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()))
             .Returns(new TaskCompletionSource<IReadOnlyList<Trade>>().Task)
             .ReturnsAsync([Trade(TradingDate, 1)]);
 
-        Assert.True(await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5)));
+        Assert.True(await RunAsync(nextExtractDue: ExtractTime.AddMinutes(5), extractor));
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -93,6 +96,22 @@ public sealed class PositionExtractorTests
 
         // Delays 1 s and 2 s fit before the next extract is due; the next one (4 s, at 3 s) would not.
         var written = await RunAsync(nextExtractDue: ExtractTime.AddSeconds(5));
+
+        Assert.False(written);
+        _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(3));
+        _writer.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Gives_up_when_the_next_retry_would_pass_MaxRetryWindow()
+    {
+        _source.Setup(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("down"));
+        var extractor = new PositionExtractor(_source.Object, _writer.Object, _time,
+            Options.Create(new RetryOptions { MaxRetryWindow = TimeSpan.FromSeconds(5) }),
+            NullLogger<PositionExtractor>.Instance);
+
+        // Next extract is 60 min away, but MaxRetryWindow (5 s) caps retries to attempts at 0 s, 1 s, and 3 s.
+        var written = await RunAsync(nextExtractDue: ExtractTime.AddMinutes(60), extractor);
 
         Assert.False(written);
         _source.Verify(s => s.GetTradesAsync(TradingDate, It.IsAny<CancellationToken>()), Times.Exactly(3));

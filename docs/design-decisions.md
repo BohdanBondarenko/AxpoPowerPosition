@@ -37,7 +37,7 @@ Found by decompiling the assembly and calling it in a probe app. They drive seve
 | D10 | Tests | xUnit. Cover the README example, both DST days, the 23:00 boundary, file name, CSV format, retries, scheduler (start + every X min) with `FakeTimeProvider`. | Default |
 | D11 | Target framework | `net10.0` (current LTS; SDK 10.0.400 is installed). | Default |
 | D12 | Source control | Git, small commits with meaningful messages. Publish to GitHub only after explicit approval. | Default |
-| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success, shutdown, or the next extract is due (`nextExtractDue`). Then log an error and give up. An attempt waits at most 30 s for the trades, so a hung call is retried too. Plain loop, no Polly. Pauses and the timeout are configurable. See "Why retry until the next extract is due" below. | Agreed |
+| D13 | Errors from PowerService | Retry the whole attempt (fetch, aggregate, write) with a pause that doubles from 1 s up to 10 s, until success, shutdown, or `retryDeadline = Min(nextExtractDue, extractTime + MaxRetryWindow)` (default `MaxRetryWindow = 1 min`, range 1 s – 24 h, keeping reports within the R6 `±1 min` tolerance even on long intervals). An attempt waits at most `AttemptTimeout` (default `1 min`, range 1 s – 1 h) so a hung call surfaces in logs instead of hanging silently; any late fault on an abandoned task is observed to avoid `UnobservedTaskException`. Plain loop, no Polly. Pauses, timeout, and retry window are configurable and validated (`MaxDelay >= InitialDelay`, `MaxRetryWindow > InitialDelay`). | Agreed |
 | D14 | Sync or async API | `GetTradesAsync`. | Default |
 | D15 | PowerService lifetime | `new PowerService()` inside `PowerServiceTradeSource` on every call, with a code comment that explains why (shared unsynchronised `Random`). Rejected: DI singleton (unsafe when extracts overlap), singleton + semaphore (serialises extracts), scope per extract (more wiring for the same result). | Agreed |
 | D16 | Test doubles | Moq (4.20.72, a version without SponsorLink) for `ITradeSource` and `IPositionWriter`. | Agreed |
@@ -63,7 +63,7 @@ Once the next extract is due, retrying the old one has no value, because the nex
 
 Limit: an outage longer than one interval loses reports with any bounded policy. Only "retry forever" avoids that, and its reports hold data that does not match their name.
 
-In the code this limit is called `nextExtractDue` (`PositionExtractor.RunAsync`).
+In the code the effective limit is `retryDeadline = Min(nextExtractDue, extractTime + MaxRetryWindow)` (`PositionExtractor.RunAsync`), where `MaxRetryWindow` defaults to `00:01:00` so reports on long intervals (e.g., 60 min) stay within the R6 `±1 min` tolerance and do not silently carry much later data under an earlier filename.
 
 ## Solution structure
 
@@ -77,7 +77,7 @@ AxpoPowerPosition/
 │  ├─ appsettings.json
 │  ├─ Configuration/
 │  │  ├─ ExtractOptions.cs           output folder, interval; validated on start
-│  │  ├─ RetryOptions.cs             backoff pauses and attempt timeout; MaxDelay >= InitialDelay
+│  │  ├─ RetryOptions.cs             backoff pauses, AttemptTimeout (1 m), MaxRetryWindow (1 m); validated on start
 │  │  └─ OutputFolderValidator.cs    output folder can be created and written
 │  ├─ Domain/                        pure business rules (no PowerService.dll, files or host)
 │  │  ├─ Models.cs                   Trade, TradePeriod, HourlyPosition
@@ -125,3 +125,4 @@ An independent review against the challenge found issues. These are fixed:
 - Guarded `File.Delete(tempPath)` in `CsvPositionWriter`'s `finally` block so cleanup failures never mask the real write or rename exception.
 - Added SVG diagrams ([architecture.svg](architecture.svg) and [file-writing-flow.svg](file-writing-flow.svg)) to `README.md` and trimmed noisy/requirement-tag comments from code.
 - Added `ExtractId` (`HH:mm:ss#<4-char id>`) correlation prefix before log messages and warnings for duplicate copies, extract overlap, temp cleanup failures, and retry exception types.
+- Added configurable `Retry:MaxRetryWindow` (default `00:01:00`, max `1.00:00:00` / 24 h) and set `Retry:AttemptTimeout` to `00:01:00` (max `01:00:00`), bounding retries by `Min(nextExtractDue, extractTime + MaxRetryWindow)`, validating `MaxRetryWindow > InitialDelay`, and observing late faults on timed-out calls.
